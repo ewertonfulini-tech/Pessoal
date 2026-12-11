@@ -20,7 +20,8 @@ const servico = () => modulo('const MeritCommandService=(()=>{', "if(typeof modu
 const autorizado = () => /allowed=new Set\(\['([^']+)'/.exec(pagina)[1];
 const aprovacao = () => modulo('const DirectMeritApproval=(()=>{', "if(typeof module!=='undefined')module.exports=DirectMeritApproval;", 'DirectMeritApproval');
 
-const ORIGEM = 'https://org1c6b9b0b.crm2.dynamics.com';
+// Host do DEV lido da própria página (não fica no repositório).
+const ORIGEM = pular ? '' : 'https://' + /const HOST='([^']+)'/.exec(pagina)[1];
 const POL = '11111111-1111-4111-8111-111111111111', MOV = '22222222-2222-4222-8222-222222222222', REQ = '33333333-3333-4333-8333-333333333333';
 const valores = { policyId: POL, movementId: MOV, requestId: REQ, incrementalCost: 1234.56, costAttested: true, expectedMovementVersion: '2871131' };
 

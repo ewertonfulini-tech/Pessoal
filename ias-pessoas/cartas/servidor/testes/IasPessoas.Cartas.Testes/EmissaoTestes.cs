@@ -186,10 +186,17 @@ namespace IasPessoas.Cartas.Testes
         }
 
         [Fact]
-        public void Sem_privilegio_de_criar_emissao_nega()
+        public void Emissao_e_gravada_pelo_sistema_com_o_emissor_e_sem_acesso_de_leitura_nega()
         {
             var (c, mov) = Aprovada();
-            c.Usuario.SemCriacao.Add(Esquema.Emissao.Entidade);
+            c.Usuario.SemCriacao.Add(Esquema.Emissao.Entidade); // o usuário não precisa criar diretamente
+            var r = new ServicoCarta(c.Config, c.Usuario, c.Sistema, () => c.Agora, c.Aprovador).Emitir(mov.Id, Guid.NewGuid().ToString(), Cenario.Assinaturas());
+            Assert.True(r.Ok, r.Mensagem);
+            var e = c.Base.Tabela(Esquema.Emissao.Entidade).Values.Single();
+            Assert.Equal(c.Aprovador.ToString("D"), e[Esquema.Emissao.EmissorId]);
+            Assert.Equal("Ewerton (aprovador fictício)", e[Esquema.Emissao.EmissorNome]);
+
+            c.Usuario.SemLeitura.Add(Esquema.Instantaneo.Entidade);
             Assert.Equal(CodigoResultado.SemAcesso, c.Servico().Emitir(mov.Id, Guid.NewGuid().ToString(), Cenario.Assinaturas()).Codigo);
         }
 
@@ -257,7 +264,9 @@ namespace IasPessoas.Cartas.Testes
         private static Provedor Contexto(string msg, string entidade, Entity alvo = null, IPluginExecutionContext pai = null)
         {
             var c = new Cenario();
-            var ctx = new ContextoFalso { MessageName = msg, PrimaryEntityName = entidade, Stage = 10, ParentContext = pai };
+            var usuario = Guid.NewGuid();
+            var ctx = new ContextoFalso { MessageName = msg, PrimaryEntityName = entidade, Stage = 20, ParentContext = pai, UserId = usuario,
+                                          InitiatingUserId = usuario, OrganizationId = c.OrganizacaoId };
             if (alvo != null) ctx.InputParameters["Target"] = alvo;
             return new Provedor(ctx, c.Usuario, c.Sistema);
         }
@@ -275,6 +284,28 @@ namespace IasPessoas.Cartas.Testes
             var pai = new ContextoFalso();
             pai.SharedVariables[Esquema.MarcadorOrigem] = "aprovacao";
             new PluginProtecao().Execute(Contexto("Create", Esquema.Instantaneo.Entidade, new Entity(Esquema.Instantaneo.Entidade), pai));
+        }
+
+        [Fact]
+        public void Criacao_e_mudanca_de_situacao_pelo_servico_do_sistema_sao_aceitas()
+        {
+            var p = Contexto("Create", Esquema.Instantaneo.Entidade, new Entity(Esquema.Instantaneo.Entidade));
+            p.Contexto.UserId = p.Contexto.InitiatingUserId = Cenario.UsuarioSistema; // como no DEV: os dois viram SYSTEM
+            new PluginProtecao().Execute(p);
+            var q = Contexto("Create", Esquema.Emissao.Entidade, new Entity(Esquema.Emissao.Entidade));
+            Assert.Throws<InvalidPluginExecutionException>(() => new PluginProtecao().Execute(q));
+            q.Contexto.UserId = Guid.NewGuid(); // outro usuário qualquer (ex.: representação) não basta
+            Assert.Throws<InvalidPluginExecutionException>(() => new PluginProtecao().Execute(q));
+            q.Contexto.UserId = q.Contexto.InitiatingUserId = Cenario.UsuarioSistema;
+            new PluginProtecao().Execute(q);
+
+            var alvo = new Entity(Esquema.Emissao.Entidade, Guid.NewGuid()) { [Esquema.Emissao.Situacao] = "x" };
+            var u = Contexto("Update", Esquema.Emissao.Entidade, alvo);
+            Assert.Throws<InvalidPluginExecutionException>(() => new PluginProtecao().Execute(u));
+            u.Contexto.UserId = Cenario.UsuarioSistema;
+            new PluginProtecao().Execute(u);
+            alvo[Esquema.Emissao.LiderancaNome] = "outro";
+            Assert.Throws<InvalidPluginExecutionException>(() => new PluginProtecao().Execute(u));
         }
 
         [Fact]

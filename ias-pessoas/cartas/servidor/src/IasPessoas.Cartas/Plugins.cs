@@ -135,7 +135,7 @@ namespace IasPessoas.Cartas
 
             if (msg == "Create")
             {
-                if (!TemMarcador(contexto))
+                if (!PeloSistema(contexto, sistema) && !TemMarcador(contexto))
                     throw new InvalidPluginExecutionException("Registros de cartas só podem ser criados pela aprovação ou pela emissão.");
                 return;
             }
@@ -146,7 +146,7 @@ namespace IasPessoas.Cartas
                 var alteradas = alvo == null ? new List<string>() :
                     alvo.Attributes.Keys.Where(k => !ColunasSistema.Contains(k) && k != Id(entidade)).ToList();
                 if (alteradas.Count == 0) return;
-                if (entidade == Esquema.Emissao.Entidade && TemMarcador(contexto) &&
+                if (entidade == Esquema.Emissao.Entidade && (PeloSistema(contexto, sistema) || TemMarcador(contexto)) &&
                     alteradas.All(k => k == Esquema.Emissao.Situacao))
                     return;
                 throw new InvalidPluginExecutionException("Registros de cartas não podem ser alterados (" + string.Join(", ", alteradas) + ").");
@@ -156,6 +156,28 @@ namespace IasPessoas.Cartas
         private static string Id(string entidade)
         {
             return entidade == Esquema.Instantaneo.Entidade ? Esquema.Instantaneo.Id : Esquema.Emissao.Id;
+        }
+
+        /// <summary>
+        /// Gravação feita pelo serviço do SISTEMA dentro de um plug-in das cartas: o usuário da
+        /// operação (SYSTEM) difere de quem a iniciou. Uma chamada direta, mesmo de quem tem
+        /// privilégio na tabela, tem os dois iguais. (No DEV, nem as variáveis compartilhadas nem
+        /// a cadeia ParentContext da Custom API chegam à criação filha.)
+        /// </summary>
+        /// <summary>
+        /// Gravação feita pelo serviço do SISTEMA (CreateOrganizationService(null)) dentro de um
+        /// plug-in das cartas: a operação roda como o usuário SYSTEM da organização
+        /// (organization.systemuserid), que nenhum usuário pode representar numa chamada direta.
+        /// Conferido no DEV: na criação filha, UserId = InitiatingUserId = SYSTEM; numa chamada
+        /// direta, ambos são o próprio usuário. Variáveis compartilhadas e ParentContext da
+        /// Custom API não chegam à criação filha.
+        /// </summary>
+        private static bool PeloSistema(IPluginExecutionContext contexto, IOrganizationService sistema)
+        {
+            if (contexto.UserId == Guid.Empty || contexto.OrganizationId == Guid.Empty) return false;
+            var org = sistema.Retrieve("organization", contexto.OrganizationId, new ColumnSet("systemuserid"));
+            var id = org.GetAttributeValue<Guid?>("systemuserid") ?? (org.GetAttributeValue<EntityReference>("systemuserid")?.Id);
+            return id.HasValue && id.Value != Guid.Empty && id.Value == contexto.UserId;
         }
     }
 
@@ -234,7 +256,7 @@ namespace IasPessoas.Cartas
                 DataEmissaoIso = p["DataEmissao"] as string,
             };
             contexto.SharedVariables[Esquema.MarcadorOrigem] = "emissao";
-            var r = new ServicoCarta(cfg, usuario, sistema, () => DateTime.UtcNow).Emitir(id, p["ChaveIdempotencia"] as string, s);
+            var r = new ServicoCarta(cfg, usuario, sistema, () => DateTime.UtcNow, contexto.InitiatingUserId).Emitir(id, p["ChaveIdempotencia"] as string, s);
             rastro.Trace("EmitirCarta {0}: {1} {2}", id, r.Codigo, r.EmissaoId);
             contexto.OutputParameters["Resultado"] = r.ParaJson();
         }

@@ -101,10 +101,13 @@ namespace IasPessoas.Cartas
         private readonly IOrganizationService _usuario;
         private readonly IOrganizationService _sistema;
         private readonly Func<DateTime> _agoraUtc;
+        private readonly Guid _usuarioId;
 
-        public ServicoCarta(Configuracao cfg, IOrganizationService usuario, IOrganizationService sistema, Func<DateTime> agoraUtc)
+        /// <param name="usuarioId">Quem chama (gravado como emissor).</param>
+        public ServicoCarta(Configuracao cfg, IOrganizationService usuario, IOrganizationService sistema, Func<DateTime> agoraUtc,
+                            Guid usuarioId = default(Guid))
         {
-            _cfg = cfg; _usuario = usuario; _sistema = sistema; _agoraUtc = agoraUtc;
+            _cfg = cfg; _usuario = usuario; _sistema = sistema; _agoraUtc = agoraUtc; _usuarioId = usuarioId;
         }
 
         public ResultadoCarta ObterDados(Guid movimentacaoId)
@@ -145,7 +148,8 @@ namespace IasPessoas.Cartas
             var existente = BuscarEmissao(chave);
             if (existente != null) return Reaproveitar(existente, instantaneo, normal, chave);
 
-            // 4. Gravação no contexto do usuário (exige privilégio de criação do RH).
+            // 4. Gravação pelo sistema, depois de todas as verificações de acesso feitas acima no
+            //    contexto do usuário. A proteção da tabela só aceita criação feita assim.
             var e = new Entity(Esquema.Emissao.Entidade);
             e[Esquema.Emissao.Nome] = Truncar("Carta — " + instantaneo.GetAttributeValue<string>(Esquema.Instantaneo.ColaboradorNome) + " — " + dataEmissao.ParaIso(), 100);
             e[Esquema.Emissao.Instantaneo] = instantaneo.ToEntityReference();
@@ -157,10 +161,15 @@ namespace IasPessoas.Cartas
             e[Esquema.Emissao.ModeloVersao] = instantaneo.GetAttributeValue<string>(Esquema.Instantaneo.ModeloVersao);
             e[Esquema.Emissao.HashInstantaneo] = hash;
             e[Esquema.Emissao.Situacao] = SituacaoEmissao.Emitida;
+            if (_usuarioId != Guid.Empty)
+            {
+                e[Esquema.Emissao.EmissorId] = _usuarioId.ToString("D");
+                e[Esquema.Emissao.EmissorNome] = LeituraValores.NomeDe(_sistema, new EntityReference("systemuser", _usuarioId), "fullname");
+            }
             Guid id;
             try
             {
-                id = _usuario.Create(e);
+                id = _sistema.Create(e);
             }
             catch (FaultException<OrganizationServiceFault> f) when (CodigosDuplicidade.Contains(f.Detail.ErrorCode))
             {

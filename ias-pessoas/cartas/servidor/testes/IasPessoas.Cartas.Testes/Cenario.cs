@@ -39,7 +39,8 @@ namespace IasPessoas.Cartas.Testes
         public readonly ServicoFalso Usuario;
         public readonly ServicoFalso Sistema;
         public readonly Configuracao Config = Configuracao.Ler(ConfigJson);
-        public readonly Guid Colaborador, CenarioId, Aprovador, PoliticaId;
+        public readonly Guid Colaborador, CenarioId, Aprovador, PoliticaId, OrganizacaoId;
+        public static readonly Guid UsuarioSistema = Guid.Parse("00000000-0000-4000-8000-00000000c0de");
         public DateTime Agora = new DateTime(2026, 12, 11, 17, 22, 0, DateTimeKind.Utc);
         public readonly Dictionary<Guid, Guid> Solicitacoes = new Dictionary<Guid, Guid>();
         private readonly List<string> _ledger = new List<string>();
@@ -53,6 +54,7 @@ namespace IasPessoas.Cartas.Testes
             def["schemaname"] = ProvedorConfiguracao.VariavelAmbiente;
             def["defaultvalue"] = ConfigJson;
             Base.Inserir(def);
+            OrganizacaoId = Base.Inserir(new Entity("organization") { ["systemuserid"] = UsuarioSistema });
             var p = new Entity("iasp_pessoa");
             p["iasp_nomedapessoaouvaga"] = "PESSOA FICTICIA 001";
             p["iasp_salariodereferencia"] = new Money(9500m);

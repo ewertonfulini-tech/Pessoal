@@ -40,6 +40,6 @@ Esses testes simulam o Dataverse e **não substituem** os testes de aceite no DE
 ## Pendências
 
 1. **Conferência do RH** das cartas em `docs/exemplos/`. O texto, o logo, a fonte (Barlow), as cores e as posições seguem os PDFs oficiais. Diferenças intencionais: "R$" não se separa do valor na quebra de linha, e "[data]" na promoção usa a data completa por extenso ("1 de fevereiro de 2027"). A saudação usa o **nome completo** do colaborador como gravado na aprovação; se o RH preferir só o primeiro nome, é preciso definir a regra.
-2. **Instalação no DEV** (com autorização explícita): variável, tabelas, segurança, assembly, etapas, Custom APIs, web resources e o resumo modificado, com cópia de segurança do que for substituído.
+2. ~~Instalação no DEV~~ **Feita em 11/12/2026** com `instalacao/instalar_dev.py` (solução `IASPessoasOrcamento`). Resultados na seção 9 de `docs/esquema-e-registro.md`. A chave de assinatura (`.snk`) **não** fica no repositório; guarde-a em local privado para publicar novas versões do assembly.
 3. **Movimentos já aprovados** (como o fictício de 11/12/2026): não têm dados de carta e aparecem como "Sem dados da aprovação". A recuperação histórica ainda não foi implementada.
-4. Confirmar no DEV os pontos da seção 8 de `docs/esquema-e-registro.md`.
+4. Publicação em PROD: etapa separada, feita pela equipe, sem copiar dados fictícios do DEV.

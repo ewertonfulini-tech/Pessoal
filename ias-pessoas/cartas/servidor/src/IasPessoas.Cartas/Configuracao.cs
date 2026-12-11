@@ -225,6 +225,9 @@ namespace IasPessoas.Cartas
             public const string ModeloVersao = "iasp_modeloversao";
             public const string HashInstantaneo = "iasp_hashinstantaneo";
             public const string Situacao = "iasp_situacao";
+            /// <summary>Quem emitiu (a gravação é feita pelo sistema, por isso createdby é SYSTEM).</summary>
+            public const string EmissorId = "iasp_emissorref";
+            public const string EmissorNome = "iasp_emissornome";
             /// <summary>Chave alternativa: iasp_chaveidempotencia.</summary>
             public const string ChaveAlternativa = "iasp_chave_idempotencia";
         }
