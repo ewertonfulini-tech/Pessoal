@@ -8,11 +8,11 @@ namespace IasPessoas.Cartas.Testes
     public class InstantaneoTestes
     {
         [Fact]
-        public void Aprovacao_de_merito_cria_instantaneo_completo_com_dados_da_aprovacao()
+        public void Aprovacao_de_merito_registra_instantaneo_completo_com_dados_do_servidor()
         {
             var c = new Cenario();
             var mov = c.Movimentacao();
-            c.Aprovar(mov);
+            var ctx = c.Aprovar(mov);
 
             var i = c.Instantaneo(mov.Id);
             Assert.NotNull(i);
@@ -23,20 +23,36 @@ namespace IasPessoas.Cartas.Testes
             Assert.Equal(20m, i[Esquema.Instantaneo.Percentual]);
             Assert.Equal("merito-2027.1", i[Esquema.Instantaneo.ModeloVersao]);
             Assert.Equal("Ewerton (aprovador fictício)", i[Esquema.Instantaneo.AprovadorNome]);
+            Assert.Equal(c.Aprovador.ToString("D"), i[Esquema.Instantaneo.AprovadorId]);
+            Assert.Equal(c.Solicitacoes[mov.Id].ToString("D"), i[Esquema.Instantaneo.Solicitacao]);
+            Assert.Equal(new DateTime(2026, 12, 11, 17, 21, 59, DateTimeKind.Utc), i[Esquema.Instantaneo.AprovadoEm]);
             Assert.Equal("Cenário 2027", i[Esquema.Instantaneo.CenarioNome]);
             Assert.Equal(CapturaInstantaneo.DeEntidade(i).Hash(), i[Esquema.Instantaneo.Hash]);
+            Assert.True(ctx.SharedVariables.ContainsKey(Esquema.MarcadorOrigem));
+            Assert.Contains("\"codigo\":\"Registrado\"", (string)ctx.OutputParameters["Resultado"]);
         }
 
         [Fact]
-        public void Promocao_guarda_texto_dos_cargos_e_nao_muda_com_renomeacao_posterior()
+        public void Competencia_gravada_00h_utc_vira_o_mesmo_dia_na_carta()
+        {
+            var c = new Cenario();
+            var mov = c.Movimentacao();
+            c.Aprovar(mov);
+            var r = c.Servico().ObterDados(mov.Id);
+            Assert.True(r.Ok, r.Mensagem);
+            Assert.Equal("1 de fevereiro de 2027", r.Dados["vigenciaExtenso"]);
+            Assert.Equal("02/2027", r.Dados["vigenciaCompetencia"]);
+        }
+
+        [Fact]
+        public void Promocao_guarda_texto_dos_cargos_e_nome_e_nao_muda_com_alteracao_posterior()
         {
             var c = new Cenario();
             var mov = c.Movimentacao(Cenario.TipoPromocao);
             c.Aprovar(mov);
 
-            // Alteração posterior no cadastro (T4): renomear cargo e colaborador.
-            c.Base.Tabela("teste_cargo")[c.CargoCoordenador]["teste_nome"] = "Gerente";
-            c.Base.Tabela("teste_colaborador")[c.Colaborador]["teste_nome"] = "NOME ALTERADO";
+            c.Base.Tabela(Cenario.Mov)[mov.Id]["iasp_novocargo"] = "Gerente";
+            c.Base.Tabela("iasp_pessoa")[c.Colaborador]["iasp_nomedapessoaouvaga"] = "NOME ALTERADO";
 
             var r = c.Servico().ObterDados(mov.Id);
             Assert.True(r.Ok, r.Mensagem);
@@ -44,6 +60,20 @@ namespace IasPessoas.Cartas.Testes
             Assert.Equal("Coordenadora de Programas Educacionais", r.Dados["cargoNovo"]);
             Assert.Equal("PESSOA FICTICIA 001", r.Dados["colaboradorNome"]);
             Assert.Equal("promocao-2027.1", r.Dados["modeloVersao"]);
+        }
+
+        [Fact]
+        public void Promocao_sem_cargo_anterior_fica_pendente_sem_usar_cargo_atual_e_nao_bloqueia_aprovacao()
+        {
+            var c = new Cenario();
+            var mov = c.Movimentacao(Cenario.TipoPromocao);
+            c.Aprovar(mov, cargoAnterior: "   ");
+
+            var i = c.Instantaneo(mov.Id);
+            Assert.Equal(SituacaoInstantaneo.Pendente, i[Esquema.Instantaneo.Situacao]);
+            Assert.Contains("Cargo anterior", (string)i[Esquema.Instantaneo.Lacunas]);
+            var r = c.Servico().ObterDados(mov.Id);
+            Assert.Equal(CodigoResultado.Pendente, r.Codigo);
         }
 
         [Fact]
@@ -55,10 +85,9 @@ namespace IasPessoas.Cartas.Testes
             var hash = (string)c.Instantaneo(primeira.Id)[Esquema.Instantaneo.Hash];
 
             var segunda = c.Movimentacao();
-            segunda["teste_salarioanterior"] = new Money(12000m);
-            segunda["teste_salarionovo"] = new Money(13200m);
-            segunda["teste_percentual"] = 10m;
-            c.Aprovar(segunda);
+            segunda["iasp_percentualindividual"] = 10m;
+            segunda["iasp_competencia"] = new DateTime(2027, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+            c.Aprovar(segunda, 12000m, 13200m);
 
             Assert.Equal(hash, c.Instantaneo(primeira.Id)[Esquema.Instantaneo.Hash]);
             Assert.Equal("R$ 12.000,00", c.Servico().ObterDados(primeira.Id).Dados["salarioNovo"]);
@@ -66,95 +95,141 @@ namespace IasPessoas.Cartas.Testes
         }
 
         [Fact]
-        public void Promocao_sem_cargo_anterior_fica_pendente_sem_usar_cargo_atual_e_nao_bloqueia_aprovacao()
+        public void Novo_salario_explicito_e_aumento_em_valor_geram_percentual_derivado()
         {
             var c = new Cenario();
-            var mov = c.Movimentacao(Cenario.TipoPromocao);
-            mov.Attributes.Remove("teste_cargoanterior");
-            c.Aprovar(mov);
+            var a = c.Movimentacao();
+            a["iasp_percentualindividual"] = 0m;
+            a["iasp_novosalario"] = new Money(10833.33m);
+            c.Aprovar(a, 10000m, 10833.33m);
+            Assert.Equal(8.33m, c.Instantaneo(a.Id)[Esquema.Instantaneo.Percentual]);
+            Assert.Equal(SituacaoInstantaneo.Completo, c.Instantaneo(a.Id)[Esquema.Instantaneo.Situacao]);
 
-            var i = c.Instantaneo(mov.Id);
-            Assert.Equal(SituacaoInstantaneo.Pendente, i[Esquema.Instantaneo.Situacao]);
-            Assert.Contains("Cargo anterior", (string)i[Esquema.Instantaneo.Lacunas]);
-            Assert.Null(i.GetAttributeValue<string>(Esquema.Instantaneo.CargoAnteriorNome));
-
-            var r = c.Servico().ObterDados(mov.Id);
-            Assert.Equal(CodigoResultado.Pendente, r.Codigo);
-            Assert.Contains("Cargo anterior", r.Lacunas);
+            var b = c.Movimentacao();
+            b.Attributes.Remove("iasp_percentualindividual");
+            b["iasp_valorabsoluto"] = new Money(1500m);
+            b["iasp_competencia"] = new DateTime(2027, 7, 1, 0, 0, 0, DateTimeKind.Utc);
+            c.Aprovar(b, 10000m, 11500m);
+            Assert.Equal(15m, c.Instantaneo(b.Id)[Esquema.Instantaneo.Percentual]);
         }
 
-        [Fact]
-        public void Percentual_incoerente_com_salarios_fica_pendente()
+        [Theory]
+        [InlineData(10000, 12500, "percentual")]       // 20% de 10.000 não é 12.500
+        [InlineData(12000, 10000, "maior que o anterior")]
+        [InlineData(9000, 10800, "salário de referência")] // abaixo dos 9.500 do cadastro
+        [InlineData(10000.001, 12000, "duas casas")]
+        public void Valores_incoerentes_recusam_e_desfazem_a_aprovacao(double anterior, double novo, string motivo)
         {
             var c = new Cenario();
             var mov = c.Movimentacao();
-            mov["teste_percentual"] = 15m; // 10.000 × 1,15 ≠ 12.000
-            c.Aprovar(mov);
-            var r = c.Servico().ObterDados(mov.Id);
-            Assert.Equal(CodigoResultado.Pendente, r.Codigo);
-            Assert.Contains(r.Lacunas, l => l.StartsWith("Percentual não corresponde"));
+            c.AprovarNativo(mov);
+            var ex = Assert.Throws<InvalidPluginExecutionException>(() => c.Registrar(c.Entrada(mov, (decimal)anterior, (decimal)novo)));
+            Assert.Contains(motivo, ex.Message);
+            Assert.Null(c.Instantaneo(mov.Id));
         }
 
         [Fact]
-        public void Escala_em_fracao_e_convertida_para_pontos()
+        public void Novo_salario_diferente_do_gravado_e_recusado()
         {
             var c = new Cenario();
-            var cfg = Configuracao.Ler(Cenario.ConfigJson.Replace("\"pontos\"", "\"fracao\""));
             var mov = c.Movimentacao();
-            mov["teste_percentual"] = 0.2m;
-            var d = new CapturaInstantaneo(cfg, c.Sistema).Montar(mov, c.Aprovador, c.Agora);
-            Assert.Equal(20m, d.Percentual);
-            Assert.Empty(d.Lacunas());
+            mov["iasp_novosalario"] = new Money(11000m);
+            c.AprovarNativo(mov);
+            var ex = Assert.Throws<InvalidPluginExecutionException>(() => c.Registrar(c.Entrada(mov, 10000m, 12000m)));
+            Assert.Contains("difere do gravado", ex.Message);
         }
 
         [Fact]
-        public void Tipo_sem_carta_nao_cria_instantaneo()
+        public void Sem_aprovacao_nativa_nao_registra()
+        {
+            var c = new Cenario();
+            var mov = c.Movimentacao();
+            c.Solicitacoes[mov.Id] = Guid.NewGuid();
+            var ex = Assert.Throws<InvalidPluginExecutionException>(() => c.Registrar(c.Entrada(mov)));
+            Assert.Contains("não está aprovada", ex.Message);
+
+            mov["iasp_situacaodomovimento"] = Cenario.StatusAprovado; // aprovada sem lançamento na verba
+            ex = Assert.Throws<InvalidPluginExecutionException>(() => c.Registrar(c.Entrada(mov)));
+            Assert.Contains("não encontrada no registro da verba", ex.Message);
+        }
+
+        [Fact]
+        public void Outra_solicitacao_outro_usuario_ou_aprovacao_antiga_sao_recusados()
+        {
+            var c = new Cenario();
+            var mov = c.Movimentacao();
+            c.AprovarNativo(mov);
+            var outra = c.Entrada(mov);
+            outra.SolicitacaoId = Guid.NewGuid();
+            Assert.Contains("solicitação não corresponde", Assert.Throws<InvalidPluginExecutionException>(() => c.Registrar(outra)).Message);
+            Assert.Contains("quem aprovou", Assert.Throws<InvalidPluginExecutionException>(() => c.Registrar(c.Entrada(mov), Guid.NewGuid())).Message);
+
+            var antiga = c.Movimentacao();
+            c.AprovarNativo(antiga, em: c.Agora.AddHours(-2));
+            Assert.Contains("não é desta operação", Assert.Throws<InvalidPluginExecutionException>(() => c.Registrar(c.Entrada(antiga))).Message);
+            Assert.Null(c.Instantaneo(mov.Id));
+            Assert.Null(c.Instantaneo(antiga.Id));
+        }
+
+        [Fact]
+        public void Aprovacao_cancelada_na_verba_nao_registra()
+        {
+            var c = new Cenario();
+            var mov = c.Movimentacao();
+            c.AprovarNativo(mov);
+            c.Cancelar(mov);
+            mov["iasp_situacaodomovimento"] = Cenario.StatusAprovado; // estado forçado para isolar a regra
+            Assert.Contains("foi cancelada", Assert.Throws<InvalidPluginExecutionException>(() => c.Registrar(c.Entrada(mov))).Message);
+        }
+
+        [Fact]
+        public void Segundo_registro_para_a_mesma_movimentacao_e_recusado()
+        {
+            var c = new Cenario();
+            var mov = c.Movimentacao();
+            c.Aprovar(mov);
+            var ex = Assert.Throws<InvalidPluginExecutionException>(() => c.Registrar(c.Entrada(mov)));
+            Assert.Contains("já existem dados", ex.Message);
+            Assert.Single(c.Base.Tabela(Esquema.Instantaneo.Entidade));
+        }
+
+        [Fact]
+        public void Tipo_sem_carta_nao_cria_instantaneo_nem_bloqueia()
         {
             var c = new Cenario();
             var mov = c.Movimentacao(Cenario.TipoOutro);
-            c.Aprovar(mov);
+            var ctx = c.Aprovar(mov);
             Assert.Null(c.Instantaneo(mov.Id));
+            Assert.Contains("TipoSemCarta", (string)ctx.OutputParameters["Resultado"]);
         }
 
         [Fact]
-        public void Atualizacao_sem_mudanca_de_status_nao_cria_instantaneo()
+        public void Situacao_e_tipo_comparados_sem_diferenciar_maiusculas_e_opcao_numerica_aceita()
+        {
+            var c = new Cenario();
+            var captura = new CapturaInstantaneo(c.Config);
+            var e = new Entity(Cenario.Mov);
+            e["iasp_situacaodomovimento"] = " aprovado ";
+            e["iasp_tipodemovimento"] = "PROMOÇÃO";
+            Assert.True(captura.Aprovada(e));
+            Assert.Equal(TipoMovimento.Promocao, captura.Tipo(e));
+            e["statecode"] = new OptionSetValue(1);
+            Assert.False(captura.Aprovada(e));
+            e["iasp_situacaodomovimento"] = "Proposta";
+            e["statecode"] = new OptionSetValue(0);
+            Assert.False(captura.Aprovada(e));
+        }
+
+        [Fact]
+        public void Atualizacao_sem_mudanca_de_situacao_nao_altera_emissoes()
         {
             var c = new Cenario();
             var mov = c.Movimentacao();
-            c.Atualizar(mov, m => m["teste_solicitacao"] = "SOL-0002");
-            Assert.Null(c.Instantaneo(mov.Id));
-        }
-
-        [Fact]
-        public void Reaprovacao_identica_nao_duplica_e_com_valores_diferentes_e_recusada()
-        {
-            var c = new Cenario();
-            var mov = c.Movimentacao();
             c.Aprovar(mov);
-            c.Cancelar(mov);
-            c.Aprovar(mov);
-            Assert.Single(c.Base.Tabela(Esquema.Instantaneo.Entidade));
-
-            c.Cancelar(mov);
-            var ex = Assert.Throws<InvalidPluginExecutionException>(() => c.Atualizar(mov, m =>
-            {
-                m["teste_salarionovo"] = new Money(12500m);
-                m["teste_percentual"] = 25m;
-                m["teste_status"] = new OptionSetValue(Cenario.StatusAprovado);
-            }));
-            Assert.Contains("nova movimentação", ex.Message);
-            Assert.Single(c.Base.Tabela(Esquema.Instantaneo.Entidade));
-        }
-
-        [Fact]
-        public void Movimentacao_criada_ja_aprovada_tambem_gera_instantaneo()
-        {
-            var c = new Cenario();
-            var mov = c.Movimentacao(status: Cenario.StatusAprovado);
-            var ctx = new ContextoFalso { MessageName = "Create", PrimaryEntityName = Cenario.Mov, InitiatingUserId = c.Aprovador, OperationCreatedOn = c.Agora };
-            ctx.PostEntityImages["post"] = Base.Copiar(mov);
-            new PluginMovimentacao().Execute(new Provedor(ctx, c.Usuario, c.Sistema));
-            Assert.NotNull(c.Instantaneo(mov.Id));
+            c.Servico().Emitir(mov.Id, Guid.NewGuid().ToString(), Cenario.Assinaturas());
+            c.Atualizar(mov, m => m["iasp_justificativa"] = "texto");
+            Assert.All(c.Base.Tabela(Esquema.Emissao.Entidade).Values,
+                e => Assert.Equal(SituacaoEmissao.Emitida, e[Esquema.Emissao.Situacao]));
         }
 
         [Fact]
@@ -170,6 +245,9 @@ namespace IasPessoas.Cartas.Testes
             ctx.Mode = 0;
             ctx.PreEntityImages.Clear();
             Assert.Throws<InvalidPluginExecutionException>(() => new PluginMovimentacao().Execute(new Provedor(ctx, c.Usuario, c.Sistema)));
+
+            ctx.MessageName = "Create";
+            Assert.Throws<InvalidPluginExecutionException>(() => new PluginMovimentacao().Execute(new Provedor(ctx, c.Usuario, c.Sistema)));
         }
 
         [Fact]
@@ -179,7 +257,7 @@ namespace IasPessoas.Cartas.Testes
             var mov = c.Movimentacao();
             c.Base.AntesDeCriar = e => { if (e.LogicalName == Esquema.Instantaneo.Entidade) throw new InvalidPluginExecutionException("falha simulada"); };
             Assert.Throws<InvalidPluginExecutionException>(() => c.Aprovar(mov));
-            // No Dataverse, a exceção numa etapa síncrona pós-operação desfaz a transação inteira (aprovação e consumo da verba).
+            // No Dataverse, a exceção dentro do conjunto de alterações desfaz o lote inteiro (aprovação e consumo da verba).
         }
 
         [Fact]
@@ -206,9 +284,20 @@ namespace IasPessoas.Cartas.Testes
         {
             var ex = Assert.Throws<ErroConfiguracao>(() => Configuracao.Ler("{\"movimentacao\":{\"entidade\":\"x\"}}"));
             Assert.Contains("movimentacao.status", ex.Message);
+            Assert.Contains("politica", ex.Message);
             Assert.Contains("escalaPercentual", ex.Message);
             Assert.Throws<ErroConfiguracao>(() => Configuracao.Ler("não é json"));
             Assert.Throws<ErroConfiguracao>(() => Configuracao.Ler(""));
+            Assert.Throws<ErroConfiguracao>(() => Configuracao.Ler(Cenario.ConfigJson.Replace("\"fusoNegocio\"", "\"janelaRegistroMinutos\": 0, \"fusoNegocio\"")));
+        }
+
+        [Fact]
+        public void Configuracao_de_exemplo_do_repositorio_e_valida()
+        {
+            var caminho = System.IO.Path.Combine(AppContext.BaseDirectory, "configuracao-exemplo.json");
+            var cfg = Configuracao.Ler(System.IO.File.ReadAllText(caminho));
+            Assert.Equal("iasp_movimentosalarial", cfg.Movimentacao.Entidade);
+            Assert.Contains("Aprovado", cfg.Movimentacao.StatusAprovado);
         }
     }
 }

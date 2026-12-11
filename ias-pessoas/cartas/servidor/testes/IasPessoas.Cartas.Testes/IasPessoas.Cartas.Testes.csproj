@@ -12,4 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/IasPessoas.Cartas/IasPessoas.Cartas.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="../../../docs/configuracao-exemplo.json" Link="configuracao-exemplo.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

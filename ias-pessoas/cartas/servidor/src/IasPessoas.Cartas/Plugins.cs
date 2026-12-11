@@ -64,60 +64,31 @@ namespace IasPessoas.Cartas
     }
 
     /// <summary>
-    /// Etapas: Create e Update da movimentação, pós-operação, SÍNCRONO (mesma transação).
-    /// Update: filtrar por status e statecode; imagem prévia "pre" e imagem posterior "post" com
-    /// todas as colunas mapeadas. Create: imagem posterior "post".
-    /// Ao entrar em "aprovada": cria o instantâneo (falha desfaz a aprovação).
-    /// Ao sair de "aprovada": marca as emissões existentes como de movimento cancelado.
+    /// Etapa: Update da movimentação, pós-operação, SÍNCRONO (mesma transação), com filtro na
+    /// coluna de situação e statecode; imagens "pre" e "post" com essas colunas.
+    /// Ao sair de "aprovada" (cancelamento da aprovação): marca as emissões existentes como de
+    /// movimento cancelado posteriormente. A criação do instantâneo é feita por
+    /// iasp_RegistrarDadosCarta, no mesmo lote da aprovação.
     /// </summary>
     public sealed class PluginMovimentacao : PluginBase
     {
         protected override void Executar(IPluginExecutionContext contexto, IOrganizationService usuario,
                                          IOrganizationService sistema, ITracingService rastro)
         {
-            if (contexto.Stage != 40 || contexto.Mode != 0)
-                throw new InvalidPluginExecutionException("Cartas: etapa da movimentação deve ser pós-operação síncrona.");
-            if (contexto.Depth > 8) return;
+            if (contexto.Stage != 40 || contexto.Mode != 0 || contexto.MessageName != "Update")
+                throw new InvalidPluginExecutionException("Cartas: etapa da movimentação deve ser Update pós-operação síncrona.");
 
             var cfg = ProvedorConfiguracao.Ler(sistema);
             if (contexto.PrimaryEntityName != cfg.Movimentacao.Entidade)
                 throw new InvalidPluginExecutionException("Cartas: etapa registrada em tabela diferente da configurada.");
 
-            Entity pre = null, pos = null;
-            if (contexto.PreEntityImages.Contains("pre")) pre = contexto.PreEntityImages["pre"];
-            if (contexto.PostEntityImages.Contains("post")) pos = contexto.PostEntityImages["post"];
-            if (pos == null) throw new InvalidPluginExecutionException("Cartas: imagem posterior 'post' não registrada.");
-            if (contexto.MessageName == "Update" && pre == null)
-                throw new InvalidPluginExecutionException("Cartas: imagem prévia 'pre' não registrada.");
+            if (!contexto.PreEntityImages.Contains("pre") || !contexto.PostEntityImages.Contains("post"))
+                throw new InvalidPluginExecutionException("Cartas: imagens 'pre' e 'post' não registradas.");
 
-            var captura = new CapturaInstantaneo(cfg, sistema);
-            var antes = captura.Aprovada(pre);
-            var depois = captura.Aprovada(pos);
-
-            if (!antes && depois) CriarInstantaneo(contexto, cfg, captura, pos, sistema, rastro);
-            else if (antes && !depois) MarcarEmissoesCanceladas(contexto, pos.Id, sistema, rastro);
-        }
-
-        private static void CriarInstantaneo(IPluginExecutionContext contexto, Configuracao cfg, CapturaInstantaneo captura,
-                                             Entity pos, IOrganizationService sistema, ITracingService rastro)
-        {
-            if (captura.Tipo(pos) == null)
-            {
-                rastro.Trace("Movimentação {0}: tipo sem carta; instantâneo não criado.", pos.Id);
-                return;
-            }
-            var dados = captura.Montar(pos, contexto.InitiatingUserId, contexto.OperationCreatedOn);
-            var existente = CapturaInstantaneo.BuscarPorMovimentacao(sistema, pos.Id, new ColumnSet(Esquema.Instantaneo.Hash));
-            if (existente != null)
-            {
-                if (existente.GetAttributeValue<string>(Esquema.Instantaneo.Hash) == dados.Hash()) return; // reaprovação idêntica
-                throw new InvalidPluginExecutionException(
-                    "Esta movimentação já foi aprovada antes com outros valores e possui carta registrada. " +
-                    "Para alterar valores aprovados, crie uma nova movimentação.");
-            }
-            contexto.SharedVariables[Esquema.MarcadorOrigem] = "aprovacao";
-            sistema.Create(CapturaInstantaneo.ParaEntidade(dados, cfg.Movimentacao.Entidade));
-            rastro.Trace("Movimentação {0}: instantâneo criado ({1}).", pos.Id, dados.Situacao());
+            var captura = new CapturaInstantaneo(cfg);
+            var pos = contexto.PostEntityImages["post"];
+            if (captura.Aprovada(contexto.PreEntityImages["pre"]) && !captura.Aprovada(pos))
+                MarcarEmissoesCanceladas(contexto, pos.Id, sistema, rastro);
         }
 
         private static void MarcarEmissoesCanceladas(IPluginExecutionContext contexto, Guid movimentacaoId,
@@ -185,6 +156,43 @@ namespace IasPessoas.Cartas
         private static string Id(string entidade)
         {
             return entidade == Esquema.Instantaneo.Entidade ? Esquema.Instantaneo.Id : Esquema.Emissao.Id;
+        }
+    }
+
+    /// <summary>
+    /// Custom API iasp_RegistrarDadosCarta (ação, não vinculada). Enviada no MESMO conjunto de
+    /// alterações ($batch changeset) que iasp_AprovarMovimentoMerito.
+    /// Entradas: PoliticaId, MovimentacaoId, SolicitacaoId (Guid); SalarioAnterior, SalarioNovo
+    /// (Decimal); CargoAnterior (String, opcional). Saída: Resultado (String, JSON).
+    /// </summary>
+    public sealed class PluginRegistrarDadosCarta : PluginBase
+    {
+        /// <summary>Relógio substituível somente nos testes.</summary>
+        internal Func<DateTime> Relogio = () => DateTime.UtcNow;
+
+        protected override void Executar(IPluginExecutionContext contexto, IOrganizationService usuario,
+                                         IOrganizationService sistema, ITracingService rastro)
+        {
+            var cfg = ProvedorConfiguracao.Ler(sistema);
+            var p = contexto.InputParameters;
+            var e = new EntradaRegistro
+            {
+                PoliticaId = Ler<Guid>(p, "PoliticaId"),
+                MovimentacaoId = Ler<Guid>(p, "MovimentacaoId"),
+                SolicitacaoId = Ler<Guid>(p, "SolicitacaoId"),
+                SalarioAnterior = p.Contains("SalarioAnterior") ? p["SalarioAnterior"] as decimal? : null,
+                SalarioNovo = p.Contains("SalarioNovo") ? p["SalarioNovo"] as decimal? : null,
+                CargoAnterior = p.Contains("CargoAnterior") ? p["CargoAnterior"] as string : null,
+            };
+            var r = new RegistroDadosCarta(cfg, sistema, Relogio)
+                .Registrar(e, contexto.InitiatingUserId, () => contexto.SharedVariables[Esquema.MarcadorOrigem] = "aprovacao");
+            rastro.Trace("RegistrarDadosCarta {0}: {1} {2}", e.MovimentacaoId, r.Codigo, r.Situacao);
+            contexto.OutputParameters["Resultado"] = r.ParaJson();
+        }
+
+        private static T Ler<T>(ParameterCollection p, string nome) where T : struct
+        {
+            return p.Contains(nome) && p[nome] is T ? (T)p[nome] : default(T);
         }
     }
 

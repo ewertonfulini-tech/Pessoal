@@ -23,7 +23,8 @@
   <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
     <PackageReference Include="Microsoft.PowerPlatform.Dataverse.Client" Version="1.2.3" />
   </ItemGroup>
-  <ItemGroup>
+  <!-- Só no build de testes (net8.0, sem assinatura); o pacote do Dataverse é assinado. -->
+  <ItemGroup Condition="'$(SignAssembly)' != 'true'">
     <InternalsVisibleTo Include="IasPessoas.Cartas.Testes" />
   </ItemGroup>
 </Project>

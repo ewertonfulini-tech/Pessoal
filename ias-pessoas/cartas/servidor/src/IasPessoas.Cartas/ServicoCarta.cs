@@ -216,7 +216,7 @@ namespace IasPessoas.Cartas
             {
                 return ResultadoCarta.Recusa(CodigoResultado.SemAcesso, "Sem acesso à movimentação.");
             }
-            if (!new CapturaInstantaneo(_cfg, _sistema).Aprovada(mov))
+            if (!new CapturaInstantaneo(_cfg).Aprovada(mov))
                 return ResultadoCarta.Recusa(CodigoResultado.MovimentoNaoAprovadoOuInativo,
                     "A movimentação não está aprovada e ativa. Não é possível emitir carta.");
 

@@ -32,6 +32,17 @@ namespace IasPessoas.Cartas
             throw new ErroConfiguracao("Coluna '" + coluna + "' não é de escolha (" + v.GetType().Name + ").");
         }
 
+        /// <summary>Valor de situação/tipo como texto: rótulo de coluna de texto ou número da opção.</summary>
+        public static string Rotulo(Entity e, string coluna)
+        {
+            var v = Bruto(e, coluna);
+            if (v == null) return null;
+            if (v is string) return ((string)v).Trim();
+            if (v is OptionSetValue) return ((OptionSetValue)v).Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (v is int) return ((int)v).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            throw new ErroConfiguracao("Coluna '" + coluna + "' não é texto nem escolha (" + v.GetType().Name + ").");
+        }
+
         public static DateTime? Data(Entity e, string coluna)
         {
             var v = Bruto(e, coluna);

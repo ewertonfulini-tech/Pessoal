@@ -8,23 +8,28 @@ using System.Text;
 namespace IasPessoas.Cartas
 {
     /// <summary>
-    /// Nomes lógicos do esquema EXISTENTE (movimentação, colaborador, cargo). Não foram conferidos
-    /// no DEV; por isso não há valores padrão no código. A configuração é a "configuração não
-    /// protegida" das etapas e falta de item obrigatório interrompe a operação (falha fechada).
-    /// Exemplo comentado: docs/configuracao-exemplo.json.
+    /// Nomes lógicos do esquema existente do IAS Pessoas (conferidos no DEV em 11/12/2026, ver
+    /// docs/levantamento-dev-20261211.md). Vêm da variável de ambiente iasp_CartasConfiguracao;
+    /// falta de item obrigatório interrompe a operação (falha fechada).
+    /// Exemplo: docs/configuracao-exemplo.json.
     /// </summary>
     [DataContract]
     public sealed class Configuracao
     {
         [DataMember(Name = "movimentacao")] public ConfigMovimentacao Movimentacao { get; set; }
-        [DataMember(Name = "colaborador")] public ConfigEntidade Colaborador { get; set; }
-        [DataMember(Name = "cargo")] public ConfigEntidade Cargo { get; set; }
+        [DataMember(Name = "colaborador")] public ConfigColaborador Colaborador { get; set; }
         [DataMember(Name = "cenario")] public ConfigEntidade Cenario { get; set; }
+        [DataMember(Name = "politica")] public ConfigPolitica Politica { get; set; }
         [DataMember(Name = "modelos")] public ConfigModelos Modelos { get; set; }
         /// <summary>"pontos" (20 = 20%) ou "fracao" (0,2 = 20%).</summary>
         [DataMember(Name = "escalaPercentual")] public string EscalaPercentual { get; set; }
-        /// <summary>Fuso usado para colunas "Local do usuário". Padrão: America/Sao_Paulo.</summary>
+        /// <summary>Fuso usado para datas de aprovação e emissão. Padrão: America/Sao_Paulo.</summary>
         [DataMember(Name = "fusoNegocio")] public string FusoNegocio { get; set; }
+        /// <summary>
+        /// Prazo máximo, em minutos, entre a aprovação registrada na verba e o registro dos dados
+        /// da carta. Padrão 15. O registro roda na mesma transação da aprovação.
+        /// </summary>
+        [DataMember(Name = "janelaRegistroMinutos")] public int? JanelaRegistroMinutos { get; set; }
 
         public static Configuracao Ler(string json)
         {
@@ -55,22 +60,27 @@ namespace IasPessoas.Cartas
                 Exigir(faltas, "movimentacao.status", Movimentacao.Status);
                 if (Movimentacao.StatusAprovado == null || Movimentacao.StatusAprovado.Length == 0) faltas.Add("movimentacao.statusAprovado");
                 Exigir(faltas, "movimentacao.tipo", Movimentacao.Tipo);
-                if (Movimentacao.TiposMerito == null) faltas.Add("movimentacao.tiposMerito");
-                if (Movimentacao.TiposPromocao == null) faltas.Add("movimentacao.tiposPromocao");
+                if (Movimentacao.TiposMerito == null || Movimentacao.TiposMerito.Length == 0) faltas.Add("movimentacao.tiposMerito");
+                if (Movimentacao.TiposPromocao == null || Movimentacao.TiposPromocao.Length == 0) faltas.Add("movimentacao.tiposPromocao");
                 Exigir(faltas, "movimentacao.colaborador", Movimentacao.Colaborador);
-                Exigir(faltas, "movimentacao.salarioAnterior", Movimentacao.SalarioAnterior);
-                Exigir(faltas, "movimentacao.salarioNovo", Movimentacao.SalarioNovo);
                 Exigir(faltas, "movimentacao.vigencia", Movimentacao.Vigencia);
+                Exigir(faltas, "movimentacao.percentual", Movimentacao.Percentual);
+                Exigir(faltas, "movimentacao.salarioNovo", Movimentacao.SalarioNovo);
+                Exigir(faltas, "movimentacao.valorAbsoluto", Movimentacao.ValorAbsoluto);
+                Exigir(faltas, "movimentacao.cargoNovo", Movimentacao.CargoNovo);
             }
             if (Colaborador == null) faltas.Add("colaborador");
             else { Exigir(faltas, "colaborador.entidade", Colaborador.Entidade); Exigir(faltas, "colaborador.nome", Colaborador.Nome); }
-            if (Cargo == null) faltas.Add("cargo");
-            else { Exigir(faltas, "cargo.entidade", Cargo.Entidade); Exigir(faltas, "cargo.nome", Cargo.Nome); }
+            if (Politica == null) faltas.Add("politica");
+            else { Exigir(faltas, "politica.entidade", Politica.Entidade); Exigir(faltas, "politica.conteudo", Politica.Conteudo); }
             if (Modelos == null) faltas.Add("modelos");
             else { Exigir(faltas, "modelos.merito", Modelos.Merito); Exigir(faltas, "modelos.promocao", Modelos.Promocao); }
             if (EscalaPercentual != "pontos" && EscalaPercentual != "fracao") faltas.Add("escalaPercentual (\"pontos\" ou \"fracao\")");
+            if (JanelaRegistroMinutos.HasValue && (JanelaRegistroMinutos.Value < 1 || JanelaRegistroMinutos.Value > 60)) faltas.Add("janelaRegistroMinutos (1 a 60)");
             if (faltas.Count > 0) throw new ErroConfiguracao("Configuração incompleta: " + string.Join(", ", faltas) + ".");
         }
+
+        public TimeSpan JanelaRegistro() { return TimeSpan.FromMinutes(JanelaRegistroMinutos ?? 15); }
 
         public TimeZoneInfo Fuso()
         {
@@ -94,34 +104,54 @@ namespace IasPessoas.Cartas
     public sealed class ConfigMovimentacao
     {
         [DataMember(Name = "entidade")] public string Entidade { get; set; }
-        /// <summary>Coluna de escolha com o status da movimentação.</summary>
+        /// <summary>Coluna da situação (texto no IAS Pessoas; coluna de escolha também é aceita).</summary>
         [DataMember(Name = "status")] public string Status { get; set; }
-        [DataMember(Name = "statusAprovado")] public int[] StatusAprovado { get; set; }
-        /// <summary>Coluna de escolha com o tipo.</summary>
+        /// <summary>Valores que significam "aprovada" (texto do rótulo ou número da opção).</summary>
+        [DataMember(Name = "statusAprovado")] public string[] StatusAprovado { get; set; }
         [DataMember(Name = "tipo")] public string Tipo { get; set; }
-        [DataMember(Name = "tiposMerito")] public int[] TiposMerito { get; set; }
-        [DataMember(Name = "tiposPromocao")] public int[] TiposPromocao { get; set; }
+        [DataMember(Name = "tiposMerito")] public string[] TiposMerito { get; set; }
+        [DataMember(Name = "tiposPromocao")] public string[] TiposPromocao { get; set; }
         [DataMember(Name = "colaborador")] public string Colaborador { get; set; }
         [DataMember(Name = "cenario")] public string Cenario { get; set; }
         [DataMember(Name = "vigencia")] public string Vigencia { get; set; }
+        /// <summary>
+        /// true: usar a data como gravada (parte de data em UTC). É o caso de colunas "Somente data"
+        /// e de iasp_competencia, gravada como 00:00 UTC do mês pretendido.
+        /// false: converter o instante para o fuso do negócio.
+        /// </summary>
         [DataMember(Name = "vigenciaSomenteData")] public bool VigenciaSomenteData { get; set; }
-        [DataMember(Name = "salarioAnterior")] public string SalarioAnterior { get; set; }
-        [DataMember(Name = "salarioNovo")] public string SalarioNovo { get; set; }
         [DataMember(Name = "percentual")] public string Percentual { get; set; }
-        [DataMember(Name = "cargoAnterior")] public string CargoAnterior { get; set; }
+        /// <summary>Novo salário explícito (opcional na movimentação).</summary>
+        [DataMember(Name = "salarioNovo")] public string SalarioNovo { get; set; }
+        /// <summary>Aumento em valor (opcional na movimentação).</summary>
+        [DataMember(Name = "valorAbsoluto")] public string ValorAbsoluto { get; set; }
         [DataMember(Name = "cargoNovo")] public string CargoNovo { get; set; }
-        /// <summary>Opcional. Se ausente, usa a data da operação que aprovou.</summary>
-        [DataMember(Name = "aprovadoEm")] public string AprovadoEm { get; set; }
-        /// <summary>Opcional. Se ausente, usa o usuário que iniciou a operação que aprovou.</summary>
-        [DataMember(Name = "aprovadoPor")] public string AprovadoPor { get; set; }
-        [DataMember(Name = "solicitacao")] public string Solicitacao { get; set; }
 
-        public IEnumerable<string> Colunas()
+        public string[] Colunas()
         {
-            var todas = new[] { Status, Tipo, Colaborador, Cenario, Vigencia, SalarioAnterior, SalarioNovo, Percentual,
-                                CargoAnterior, CargoNovo, AprovadoEm, AprovadoPor, Solicitacao, "statecode" };
-            foreach (var c in todas) if (!string.IsNullOrWhiteSpace(c)) yield return c;
+            var l = new List<string>();
+            foreach (var c in new[] { Status, Tipo, Colaborador, Cenario, Vigencia, Percentual, SalarioNovo, ValorAbsoluto, CargoNovo, "statecode" })
+                if (!string.IsNullOrWhiteSpace(c)) l.Add(c);
+            return l.ToArray();
         }
+    }
+
+    [DataContract]
+    public sealed class ConfigColaborador
+    {
+        [DataMember(Name = "entidade")] public string Entidade { get; set; }
+        [DataMember(Name = "nome")] public string Nome { get; set; }
+        /// <summary>Opcional: salário de referência; o salário anterior não pode ser menor que ele.</summary>
+        [DataMember(Name = "salarioReferencia")] public string SalarioReferencia { get; set; }
+    }
+
+    [DataContract]
+    public sealed class ConfigPolitica
+    {
+        /// <summary>Tabela da política anual de mérito (verba congelada).</summary>
+        [DataMember(Name = "entidade")] public string Entidade { get; set; }
+        /// <summary>Coluna com o JSON congelado (ledger e reversals).</summary>
+        [DataMember(Name = "conteudo")] public string Conteudo { get; set; }
     }
 
     [DataContract]

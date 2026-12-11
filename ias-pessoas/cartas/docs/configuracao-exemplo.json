@@ -1,28 +1,29 @@
 {
   "movimentacao": {
-    "entidade": "A_CONFIRMAR_nome_logico_da_tabela_de_movimentacao",
-    "status": "A_CONFIRMAR_coluna_de_status",
-    "statusAprovado": [0],
-    "tipo": "A_CONFIRMAR_coluna_de_tipo",
-    "tiposMerito": [0],
-    "tiposPromocao": [0],
-    "colaborador": "A_CONFIRMAR_lookup_do_colaborador",
-    "cenario": "A_CONFIRMAR_lookup_do_cenario",
-    "vigencia": "A_CONFIRMAR_coluna_de_vigencia",
+    "entidade": "iasp_movimentosalarial",
+    "status": "iasp_situacaodomovimento",
+    "statusAprovado": ["Aprovado", "Aplicado", "Efetivado"],
+    "tipo": "iasp_tipodemovimento",
+    "tiposMerito": ["Mérito"],
+    "tiposPromocao": ["Promoção"],
+    "colaborador": "iasp_pessoa",
+    "cenario": "iasp_cenarioorcamentario",
+    "vigencia": "iasp_competencia",
     "vigenciaSomenteData": true,
-    "salarioAnterior": "A_CONFIRMAR",
-    "salarioNovo": "A_CONFIRMAR",
-    "percentual": "A_CONFIRMAR",
-    "cargoAnterior": "A_CONFIRMAR",
-    "cargoNovo": "A_CONFIRMAR",
-    "aprovadoEm": "A_CONFIRMAR_ou_remover",
-    "aprovadoPor": "A_CONFIRMAR_ou_remover",
-    "solicitacao": "A_CONFIRMAR_ou_remover"
+    "percentual": "iasp_percentualindividual",
+    "salarioNovo": "iasp_novosalario",
+    "valorAbsoluto": "iasp_valorabsoluto",
+    "cargoNovo": "iasp_novocargo"
   },
-  "colaborador": { "entidade": "A_CONFIRMAR", "nome": "A_CONFIRMAR_coluna_nome_completo" },
-  "cargo": { "entidade": "A_CONFIRMAR", "nome": "A_CONFIRMAR" },
-  "cenario": { "entidade": "A_CONFIRMAR", "nome": "A_CONFIRMAR" },
+  "colaborador": {
+    "entidade": "iasp_pessoa",
+    "nome": "iasp_nomedapessoaouvaga",
+    "salarioReferencia": "iasp_salariodereferencia"
+  },
+  "cenario": { "entidade": "iasp_cenarioorcamentario", "nome": "iasp_nomedocenario" },
+  "politica": { "entidade": "iasp_politicaanualdemerito", "conteudo": "iasp_conteudocongelado" },
   "modelos": { "merito": "merito-2027.1", "promocao": "promocao-2027.1" },
   "escalaPercentual": "pontos",
-  "fusoNegocio": "America/Sao_Paulo"
+  "fusoNegocio": "America/Sao_Paulo",
+  "janelaRegistroMinutos": 15
 }

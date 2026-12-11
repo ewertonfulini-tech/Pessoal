@@ -6,104 +6,40 @@ using Microsoft.Xrm.Sdk.Query;
 namespace IasPessoas.Cartas
 {
     /// <summary>
-    /// Monta o instantâneo a partir da imagem pós-operação da movimentação, dentro da transação
-    /// da aprovação. Executa com o serviço do sistema para que a captura não dependa do papel de
-    /// quem aprovou; quem lê depois passa pelas verificações de acesso do usuário.
+    /// Regras sobre a movimentação existente e conversão entre DadosCarta e o registro do
+    /// instantâneo. A montagem dos dados na aprovação fica em RegistroDadosCarta.
     /// </summary>
     public sealed class CapturaInstantaneo
     {
         private readonly Configuracao _cfg;
-        private readonly IOrganizationService _sistema;
 
-        public CapturaInstantaneo(Configuracao cfg, IOrganizationService sistema)
+        public CapturaInstantaneo(Configuracao cfg)
         {
             _cfg = cfg;
-            _sistema = sistema;
         }
 
         public bool Aprovada(Entity movimentacao)
         {
             if (movimentacao == null) return false;
-            var status = LeituraValores.Opcao(movimentacao, _cfg.Movimentacao.Status);
+            var status = LeituraValores.Rotulo(movimentacao, _cfg.Movimentacao.Status);
             var estado = LeituraValores.Opcao(movimentacao, "statecode");
-            return status.HasValue && _cfg.Movimentacao.StatusAprovado.Contains(status.Value) && (!estado.HasValue || estado.Value == 0);
+            return status != null && Contem(_cfg.Movimentacao.StatusAprovado, status) && (!estado.HasValue || estado.Value == 0);
         }
 
         /// <summary>null quando o tipo não é mérito nem promoção (não há carta).</summary>
         public string Tipo(Entity movimentacao)
         {
-            var t = LeituraValores.Opcao(movimentacao, _cfg.Movimentacao.Tipo);
-            if (!t.HasValue) return null;
-            if (_cfg.Movimentacao.TiposMerito.Contains(t.Value)) return TipoMovimento.Merito;
-            if (_cfg.Movimentacao.TiposPromocao.Contains(t.Value)) return TipoMovimento.Promocao;
+            var t = LeituraValores.Rotulo(movimentacao, _cfg.Movimentacao.Tipo);
+            if (t == null) return null;
+            if (Contem(_cfg.Movimentacao.TiposMerito, t)) return TipoMovimento.Merito;
+            if (Contem(_cfg.Movimentacao.TiposPromocao, t)) return TipoMovimento.Promocao;
             return null;
         }
 
-        public DadosCarta Montar(Entity pos, Guid iniciadorId, DateTime operacaoUtc)
+        private static bool Contem(string[] valores, string v)
         {
-            var m = _cfg.Movimentacao;
-            var d = new DadosCarta
-            {
-                MovimentacaoId = pos.Id,
-                Tipo = Tipo(pos),
-                Origem = OrigemInstantaneo.Aprovacao,
-                SalarioAnterior = LeituraValores.Decimal(pos, m.SalarioAnterior),
-                SalarioNovo = LeituraValores.Decimal(pos, m.SalarioNovo),
-                Solicitacao = LeituraValores.Texto(pos, m.Solicitacao),
-            };
-
-            var p = LeituraValores.Decimal(pos, m.Percentual);
-            if (p.HasValue) d.Percentual = _cfg.EscalaPercentual == "fracao" ? p.Value * 100m : p.Value;
-
-            var vig = LeituraValores.Data(pos, m.Vigencia);
-            if (vig.HasValue) d.Vigencia = DataSomente.DeDataverse(vig.Value, m.VigenciaSomenteData, _cfg.Fuso());
-
-            var colab = LeituraValores.Referencia(pos, m.Colaborador);
-            if (colab != null)
-            {
-                d.ColaboradorId = colab.Id.ToString("D");
-                d.ColaboradorNome = LeituraValores.NomeDe(_sistema, colab, _cfg.Colaborador.Nome);
-            }
-
-            var cen = LeituraValores.Referencia(pos, m.Cenario);
-            if (cen != null)
-            {
-                d.CenarioId = cen.Id.ToString("D");
-                if (_cfg.Cenario != null && !string.IsNullOrWhiteSpace(_cfg.Cenario.Nome))
-                    d.CenarioNome = LeituraValores.NomeDe(_sistema, cen, _cfg.Cenario.Nome);
-            }
-
-            LerCargo(pos, m.CargoAnterior, out var antId, out var antNome);
-            LerCargo(pos, m.CargoNovo, out var novoId, out var novoNome);
-            d.CargoAnteriorId = antId; d.CargoAnteriorNome = antNome;
-            d.CargoNovoId = novoId; d.CargoNovoNome = novoNome;
-
-            // Data e responsável: os gravados pela aprovação; na falta, os fatos desta própria
-            // operação de aprovação (não são dados "atuais" do cadastro).
-            var em = LeituraValores.Data(pos, m.AprovadoEm);
-            d.AprovadoEmUtc = DateTime.SpecifyKind(em ?? operacaoUtc, DateTimeKind.Utc);
-            var por = LeituraValores.Referencia(pos, m.AprovadoPor);
-            var aprovadorId = por != null ? por.Id : iniciadorId;
-            d.AprovadorId = aprovadorId == Guid.Empty ? null : aprovadorId.ToString("D");
-            if (aprovadorId != Guid.Empty)
-                d.AprovadorNome = LeituraValores.NomeDe(_sistema, new EntityReference("systemuser", aprovadorId), "fullname");
-
-            d.ModeloVersao = d.Tipo == TipoMovimento.Promocao ? _cfg.Modelos.Promocao
-                           : d.Tipo == TipoMovimento.Merito ? _cfg.Modelos.Merito : null;
-            return d;
-        }
-
-        private void LerCargo(Entity pos, string coluna, out string id, out string nome)
-        {
-            id = null; nome = null;
-            var v = LeituraValores.Bruto(pos, coluna);
-            if (v is EntityReference)
-            {
-                var r = (EntityReference)v;
-                id = r.Id.ToString("D");
-                nome = LeituraValores.NomeDe(_sistema, r, _cfg.Cargo.Nome);
-            }
-            else if (v is string) nome = (string)v;
+            var n = v.Normalize(System.Text.NormalizationForm.FormC);
+            return valores.Any(x => x != null && string.Equals(x.Trim().Normalize(System.Text.NormalizationForm.FormC), n, StringComparison.OrdinalIgnoreCase));
         }
 
         public static Entity ParaEntidade(DadosCarta d, string entidadeMovimentacao)

@@ -7,7 +7,7 @@ namespace IasPessoas.Cartas.Testes
 {
     public class EmissaoTestes
     {
-        private static (Cenario c, Entity mov) Aprovada(int tipo = Cenario.TipoMerito)
+        private static (Cenario c, Entity mov) Aprovada(string tipo = Cenario.TipoMerito)
         {
             var c = new Cenario();
             var mov = c.Movimentacao(tipo);

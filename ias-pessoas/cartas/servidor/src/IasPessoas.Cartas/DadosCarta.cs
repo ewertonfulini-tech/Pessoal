@@ -54,8 +54,16 @@ namespace IasPessoas.Cartas
         public string ModeloVersao { get; set; }
         public string Origem { get; set; }
 
-        /// <summary>Tolerância entre o salário novo informado e o calculado pelo percentual.</summary>
+        /// <summary>
+        /// Tolerância entre o salário novo e o calculado pelo percentual: 5 centavos mais o efeito
+        /// do arredondamento do percentual a duas casas (quando ele é derivado dos salários).
+        /// </summary>
         public const decimal ToleranciaPercentual = 0.05m;
+
+        public static decimal Tolerancia(decimal salarioAnterior)
+        {
+            return ToleranciaPercentual + salarioAnterior * 0.00005m;
+        }
 
         public IList<string> Lacunas()
         {
@@ -79,7 +87,7 @@ namespace IasPessoas.Cartas
             if (SalarioAnterior > 0 && SalarioNovo > 0 && Percentual > 0)
             {
                 var esperado = Math.Round(SalarioAnterior.Value * (1m + Percentual.Value / 100m), 2, MidpointRounding.AwayFromZero);
-                if (Math.Abs(esperado - SalarioNovo.Value) > ToleranciaPercentual)
+                if (Math.Abs(esperado - SalarioNovo.Value) > Tolerancia(SalarioAnterior.Value))
                     l.Add("Percentual não corresponde aos salários (esperado " + FormatacaoPtBr.Moeda(esperado) +
                           ", aprovado " + FormatacaoPtBr.Moeda(SalarioNovo.Value) + ")");
             }

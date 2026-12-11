@@ -1,38 +1,49 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Microsoft.Xrm.Sdk;
 
 namespace IasPessoas.Cartas.Testes
 {
-    /// <summary>Esquema fictício da movimentação, apenas para os testes (o real virá da configuração).</summary>
+    /// <summary>
+    /// Esquema real do IAS Pessoas (nomes conferidos no DEV), com dados fictícios em memória.
+    /// Simula a aprovação nativa (situação "Aprovado" + lançamento no JSON congelado da política)
+    /// seguida de iasp_RegistrarDadosCarta, como no lote OData da tela.
+    /// </summary>
     public sealed class Cenario
     {
-        public const string Mov = "teste_movimentacao";
-        public const int StatusRascunho = 1, StatusAprovado = 2, StatusCancelado = 3;
-        public const int TipoMerito = 10, TipoPromocao = 20, TipoOutro = 30;
+        public const string Mov = "iasp_movimentosalarial";
+        public const string Politica = "iasp_politicaanualdemerito";
+        public const string StatusRascunho = "Rascunho", StatusAprovado = "Aprovado", StatusCancelado = "Cancelado";
+        public const string TipoMerito = "Mérito", TipoPromocao = "Promoção", TipoOutro = "Enquadramento";
 
         public const string ConfigJson = @"{
   ""movimentacao"": {
-    ""entidade"": ""teste_movimentacao"", ""status"": ""teste_status"", ""statusAprovado"": [2],
-    ""tipo"": ""teste_tipo"", ""tiposMerito"": [10], ""tiposPromocao"": [20],
-    ""colaborador"": ""teste_colaborador"", ""cenario"": ""teste_cenario"",
-    ""vigencia"": ""teste_vigencia"", ""vigenciaSomenteData"": true,
-    ""salarioAnterior"": ""teste_salarioanterior"", ""salarioNovo"": ""teste_salarionovo"",
-    ""percentual"": ""teste_percentual"", ""cargoAnterior"": ""teste_cargoanterior"", ""cargoNovo"": ""teste_cargonovo"",
-    ""aprovadoPor"": ""teste_aprovadopor"", ""solicitacao"": ""teste_solicitacao""
+    ""entidade"": ""iasp_movimentosalarial"", ""status"": ""iasp_situacaodomovimento"",
+    ""statusAprovado"": [""Aprovado"", ""Aplicado"", ""Efetivado""],
+    ""tipo"": ""iasp_tipodemovimento"", ""tiposMerito"": [""Mérito""], ""tiposPromocao"": [""Promoção""],
+    ""colaborador"": ""iasp_pessoa"", ""cenario"": ""iasp_cenarioorcamentario"",
+    ""vigencia"": ""iasp_competencia"", ""vigenciaSomenteData"": true,
+    ""percentual"": ""iasp_percentualindividual"", ""salarioNovo"": ""iasp_novosalario"",
+    ""valorAbsoluto"": ""iasp_valorabsoluto"", ""cargoNovo"": ""iasp_novocargo""
   },
-  ""colaborador"": { ""entidade"": ""teste_colaborador"", ""nome"": ""teste_nome"" },
-  ""cargo"": { ""entidade"": ""teste_cargo"", ""nome"": ""teste_nome"" },
-  ""cenario"": { ""entidade"": ""teste_cenario"", ""nome"": ""teste_nome"" },
+  ""colaborador"": { ""entidade"": ""iasp_pessoa"", ""nome"": ""iasp_nomedapessoaouvaga"", ""salarioReferencia"": ""iasp_salariodereferencia"" },
+  ""cenario"": { ""entidade"": ""iasp_cenarioorcamentario"", ""nome"": ""iasp_nomedocenario"" },
+  ""politica"": { ""entidade"": ""iasp_politicaanualdemerito"", ""conteudo"": ""iasp_conteudocongelado"" },
   ""modelos"": { ""merito"": ""merito-2027.1"", ""promocao"": ""promocao-2027.1"" },
-  ""escalaPercentual"": ""pontos""
+  ""escalaPercentual"": ""pontos"",
+  ""fusoNegocio"": ""America/Sao_Paulo""
 }";
 
         public readonly Base Base = new Base();
         public readonly ServicoFalso Usuario;
         public readonly ServicoFalso Sistema;
         public readonly Configuracao Config = Configuracao.Ler(ConfigJson);
-        public readonly Guid Colaborador, CargoAnalista, CargoCoordenador, CenarioId, Aprovador;
+        public readonly Guid Colaborador, CenarioId, Aprovador, PoliticaId;
         public DateTime Agora = new DateTime(2026, 12, 11, 17, 22, 0, DateTimeKind.Utc);
+        public readonly Dictionary<Guid, Guid> Solicitacoes = new Dictionary<Guid, Guid>();
+        private readonly List<string> _ledger = new List<string>();
+        private readonly List<string> _reversals = new List<string>();
 
         public Cenario()
         {
@@ -42,41 +53,32 @@ namespace IasPessoas.Cartas.Testes
             def["schemaname"] = ProvedorConfiguracao.VariavelAmbiente;
             def["defaultvalue"] = ConfigJson;
             Base.Inserir(def);
-            Colaborador = Inserir("teste_colaborador", "PESSOA FICTICIA 001");
-            CargoAnalista = Inserir("teste_cargo", "Analista");
-            CargoCoordenador = Inserir("teste_cargo", "Coordenadora de Programas Educacionais");
-            CenarioId = Inserir("teste_cenario", "Cenário 2027");
-            var u = new Entity("systemuser") { ["fullname"] = "Ewerton (aprovador fictício)" };
-            Aprovador = Base.Inserir(u);
+            var p = new Entity("iasp_pessoa");
+            p["iasp_nomedapessoaouvaga"] = "PESSOA FICTICIA 001";
+            p["iasp_salariodereferencia"] = new Money(9500m);
+            Colaborador = Base.Inserir(p);
+            var cen = new Entity("iasp_cenarioorcamentario");
+            cen["iasp_nomedocenario"] = "Cenário 2027";
+            CenarioId = Base.Inserir(cen);
+            Aprovador = Base.Inserir(new Entity("systemuser") { ["fullname"] = "Ewerton (aprovador fictício)" });
+            var pol = new Entity(Politica);
+            pol["statecode"] = new OptionSetValue(0);
+            PoliticaId = Base.Inserir(pol);
+            GravarPolitica();
         }
 
-        public Guid Inserir(string tabela, string nome)
-        {
-            var e = new Entity(tabela);
-            e["teste_nome"] = nome;
-            return Base.Inserir(e);
-        }
-
-        /// <summary>Movimentação de mérito válida: 20%, 10.000 → 12.000, vigência 01/02/2027.</summary>
-        public Entity Movimentacao(int tipo = TipoMerito, int status = StatusRascunho)
+        /// <summary>Movimentação de mérito válida: 20%, vigência 01/02/2027 (gravada 00:00 UTC).</summary>
+        public Entity Movimentacao(string tipo = TipoMerito, string status = StatusRascunho)
         {
             var e = new Entity(Mov, Guid.NewGuid());
-            e["teste_status"] = new OptionSetValue(status);
+            e["iasp_situacaodomovimento"] = status;
             e["statecode"] = new OptionSetValue(0);
-            e["teste_tipo"] = new OptionSetValue(tipo);
-            e["teste_colaborador"] = new EntityReference("teste_colaborador", Colaborador);
-            e["teste_cenario"] = new EntityReference("teste_cenario", CenarioId);
-            e["teste_vigencia"] = new DateTime(2027, 2, 1, 0, 0, 0, DateTimeKind.Utc);
-            e["teste_salarioanterior"] = new Money(10000m);
-            e["teste_salarionovo"] = new Money(12000m);
-            e["teste_percentual"] = 20m;
-            e["teste_aprovadopor"] = new EntityReference("systemuser", Aprovador);
-            e["teste_solicitacao"] = "SOL-0001";
-            if (tipo == TipoPromocao)
-            {
-                e["teste_cargoanterior"] = new EntityReference("teste_cargo", CargoAnalista);
-                e["teste_cargonovo"] = new EntityReference("teste_cargo", CargoCoordenador);
-            }
+            e["iasp_tipodemovimento"] = tipo;
+            e["iasp_pessoa"] = new EntityReference("iasp_pessoa", Colaborador);
+            e["iasp_cenarioorcamentario"] = new EntityReference("iasp_cenarioorcamentario", CenarioId);
+            e["iasp_competencia"] = new DateTime(2027, 2, 1, 0, 0, 0, DateTimeKind.Utc);
+            e["iasp_percentualindividual"] = 20m;
+            if (tipo == TipoPromocao) e["iasp_novocargo"] = "Coordenadora de Programas Educacionais";
             Base.Inserir(e);
             return Base.Tabela(Mov)[e.Id];
         }
@@ -99,8 +101,68 @@ namespace IasPessoas.Cartas.Testes
             return p;
         }
 
-        public Provedor Aprovar(Entity mov) { return Atualizar(mov, m => m["teste_status"] = new OptionSetValue(StatusAprovado)); }
-        public Provedor Cancelar(Entity mov) { return Atualizar(mov, m => m["teste_status"] = new OptionSetValue(StatusCancelado)); }
+        /// <summary>Aprovação nativa: situação + lançamento no ledger (o que iasp_AprovarMovimentoMerito faz).</summary>
+        public Guid AprovarNativo(Entity mov, Guid? aprovador = null, DateTime? em = null)
+        {
+            var solicitacao = Guid.NewGuid();
+            Solicitacoes[mov.Id] = solicitacao;
+            mov["iasp_situacaodomovimento"] = StatusAprovado;
+            _ledger.Add("{\"movementId\":\"" + mov.Id + "\",\"requestId\":\"" + solicitacao + "\",\"sourceHash\":\"" + new string('a', 64) +
+                        "\",\"amount\":8779.85,\"approvedBy\":\"" + (aprovador ?? Aprovador) + "\",\"approvedAt\":\"" +
+                        (em ?? Agora.AddSeconds(-1).AddTicks(6086784)).ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'") +
+                        "\",\"costAttested\":true,\"reviewedMovementVersion\":\"2871131\"}");
+            GravarPolitica();
+            return solicitacao;
+        }
+
+        public EntradaRegistro Entrada(Entity mov, decimal anterior = 10000m, decimal novo = 12000m, string cargoAnterior = "Analista")
+        {
+            return new EntradaRegistro
+            {
+                PoliticaId = PoliticaId,
+                MovimentacaoId = mov.Id,
+                SolicitacaoId = Solicitacoes[mov.Id],
+                SalarioAnterior = anterior,
+                SalarioNovo = novo,
+                CargoAnterior = cargoAnterior,
+            };
+        }
+
+        /// <summary>Executa iasp_RegistrarDadosCarta pela Custom API (mesma transação, no Dataverse).</summary>
+        public ContextoFalso Registrar(EntradaRegistro e, Guid? chamador = null)
+        {
+            var ctx = new ContextoFalso { MessageName = "iasp_RegistrarDadosCarta", Stage = 30, InitiatingUserId = chamador ?? Aprovador };
+            ctx.InputParameters["PoliticaId"] = e.PoliticaId;
+            ctx.InputParameters["MovimentacaoId"] = e.MovimentacaoId;
+            ctx.InputParameters["SolicitacaoId"] = e.SolicitacaoId;
+            ctx.InputParameters["SalarioAnterior"] = e.SalarioAnterior;
+            ctx.InputParameters["SalarioNovo"] = e.SalarioNovo;
+            if (e.CargoAnterior != null) ctx.InputParameters["CargoAnterior"] = e.CargoAnterior;
+            new PluginRegistrarDadosCarta { Relogio = () => Agora }.Execute(new Provedor(ctx, Usuario, Sistema));
+            return ctx;
+        }
+
+        /// <summary>Lote completo da tela: aprovação nativa + registro dos dados da carta.</summary>
+        public ContextoFalso Aprovar(Entity mov, decimal anterior = 10000m, decimal novo = 12000m, string cargoAnterior = "Analista")
+        {
+            AprovarNativo(mov);
+            return Registrar(Entrada(mov, anterior, novo, cargoAnterior));
+        }
+
+        public Provedor Cancelar(Entity mov)
+        {
+            _reversals.Add("{\"movementId\":\"" + mov.Id + "\",\"requestId\":\"" + Guid.NewGuid() + "\"}");
+            GravarPolitica();
+            return Atualizar(mov, m => m["iasp_situacaodomovimento"] = StatusCancelado);
+        }
+
+        private void GravarPolitica()
+        {
+            Base.Tabela(Politica)[PoliticaId]["iasp_conteudocongelado"] =
+                "{\"format\":\"ias-pessoas-merit-policy\",\"version\":2,\"state\":\"approved\",\"pool\":98183.28,\"used\":8779.85," +
+                "\"references\":[{\"personId\":\"" + Colaborador + "\"}],\"ledger\":[" + string.Join(",", _ledger) +
+                "],\"reversals\":[" + string.Join(",", _reversals) + "]}";
+        }
 
         public ServicoCarta Servico() { return new ServicoCarta(Config, Usuario, Sistema, () => Agora); }
 
