@@ -16,6 +16,8 @@ function modulo(inicio, fim, nome) {
   return new Function('crypto', pagina.slice(a, b) + '\nreturn ' + nome + ';')(globalThis.crypto);
 }
 const servico = () => modulo('const MeritCommandService=(()=>{', "if(typeof module!=='undefined')module.exports=MeritCommandService;", 'MeritCommandService');
+// Primeiro e-mail da lista de aprovadores da própria página (não fica no repositório).
+const autorizado = () => /allowed=new Set\(\['([^']+)'/.exec(pagina)[1];
 const aprovacao = () => modulo('const DirectMeritApproval=(()=>{', "if(typeof module!=='undefined')module.exports=DirectMeritApproval;", 'DirectMeritApproval');
 
 const ORIGEM = 'https://org1c6b9b0b.crm2.dynamics.com';
@@ -93,7 +95,7 @@ test('aprovação direta envia salários da conferência e cargo anterior do mê
     ['Enquadramento', null]]) {
     const estimativa = { version: '2871131', fingerprint: 'f', amount: 100, before: 2500.004, after: 2999.996, months: [{ month: '2027-01', baseRole: 'X' }, { month: '2027-02', baseRole: 'Analista de Plataformas Digitais II', simulatedRole: 'Coord' }] };
     const fluxo = D.create({
-      identity: async () => ({ email: 'efulini@ias.org.br' }), installationReady: async () => true,
+      identity: async () => ({ email: autorizado() }), installationReady: async () => true,
       readMovement: async () => linha(tipo),
       readPolicy: async () => ({ policyId: POL, scenarioId: 'cen', year: 2027, remaining: 1e6, document: { references: [{ personId: 'p1' }], ledger: [], promotionConsumes: true } }),
       estimateCost: async () => estimativa,

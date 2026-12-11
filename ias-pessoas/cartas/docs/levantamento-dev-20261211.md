@@ -3,7 +3,7 @@
 Feito pela Web API com o token do usuário. **Nenhuma alteração foi feita no ambiente.**
 
 ## Ambiente
-- Organização `97c18dce-a3d4-f111-be88-002248e0aee9`; solução `IASPessoasOrcamento` 1.0.0.193 (não gerenciada); editor `IASPessoasPublisher`, prefixo `iasp`, prefixo de opções `89861`.
+- solução `IASPessoasOrcamento` 1.0.0.193 (não gerenciada); editor `IASPessoasPublisher`, prefixo `iasp`, prefixo de opções `89861`.
 - `iasp_resumoorcamentario.html` publicado: SHA-256 `cf491a0e…6fd025` (igual ao do plano).
 
 ## Movimentação (`iasp_movimentosalarial`, propriedade de usuário, **auditoria desligada**)

@@ -79,8 +79,8 @@ troca(
     " function version(row){const m=/^W\\/\"([1-9][0-9]*)\"$/.exec(row?.['@odata.etag']||'');",
     "aprovacao.letterData")
 troca(
-    "<p>Ariana, Ewerton, Renata ou Karen podem aprovar individualmente. Uma confirmação é suficiente.</p>",
-    "<p>Ariana, Ewerton, Renata ou Karen podem aprovar individualmente. Uma confirmação é suficiente.</p><p class=\"small\">Em mérito e promoção, os salários desta conferência ficam registrados para a carta junto com a aprovação.</p>",
+    "<p id=\"directMeritSummary\"></p>",
+    "<p class=\"small\">Em mérito e promoção, os salários desta conferência ficam registrados para a carta junto com a aprovação.</p><p id=\"directMeritSummary\"></p>",
     "aprovacao.aviso")
 
 # 4. Evolução salarial: coluna Carta.
