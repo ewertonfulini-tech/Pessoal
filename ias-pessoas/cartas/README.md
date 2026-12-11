@@ -9,7 +9,9 @@ nada foi criado, importado ou publicado em nenhum ambiente, e não houve acesso 
 | --- | --- |
 | `servidor/src/IasPessoas.Cartas` | Assembly de plug-ins (net462 para o Dataverse; net8.0 só para testes) |
 | `servidor/testes` | Testes xUnit com um Dataverse simulado em memória |
-| `web/` | Web resources da prévia e impressão (`iasp_cartamovimento.html/.js/.css`, `iasp_cartas.js`, `iasp_cartas_modelos.js`) e testes |
+| `web/` | Web resources da prévia e impressão (`iasp_cartamovimento.html/.js/.css`, `iasp_cartas.js`, `iasp_cartas_modelos.js`, logo `iasp_cartas_logo_ias.png`, fonte Barlow embutida em `iasp_cartas_fontes.css`, com licença OFL) e testes |
+| `docs/modelos-oficiais/` | PDFs oficiais de mérito e promoção usados como referência de texto e layout |
+| `docs/exemplos/` | Cartas geradas pela página com dados fictícios, para conferência |
 | `docs/esquema-e-registro.md` | Tabelas, segurança, Custom APIs e etapas a criar no DEV |
 | `docs/configuracao-exemplo.json` | Modelo da variável de ambiente; todos os nomes estão como `A_CONFIRMAR` |
 
@@ -26,15 +28,15 @@ nada foi criado, importado ou publicado em nenhum ambiente, e não houve acesso 
 | Conjunto | Comando | Resultado |
 | --- | --- | --- |
 | Servidor (xUnit, net8.0) | `dotnet test servidor/testes/IasPessoas.Cartas.Testes` | 90 aprovados |
-| Cliente (Node) | `cd web && npm test` | 17 aprovados |
-| Navegador (Playwright/Chromium, Web API simulada) | `cd web && npm run test:e2e` | 5 aprovados; PDF A4 de 1 página com nomes e cargos longos |
+| Cliente (Node) | `cd web && npm test` | 20 aprovados |
+| Navegador (Playwright/Chromium, Web API simulada) | `cd web && npm run test:e2e` | 6 aprovados; PDF A4 de 1 página com nomes e cargos longos; posições do layout iguais às do PDF oficial (tolerância 1,5 pt) |
 | Compilação para o Dataverse | `dotnet build servidor -c Release` | net462 e net8.0 sem avisos |
 
 Esses testes simulam o Dataverse e **não substituem** os testes de aceite no DEV (T1–T15 da análise).
 
 ## Pendências antes de instalar no DEV
 
-1. **Texto oficial dos modelos.** Os PDFs não estavam disponíveis; `iasp_cartas_modelos.js` traz um texto provisório, e a carta sai com a marca "MODELO PROVISÓRIO — SEM VALIDADE". Também falta a imagem do timbre.
+1. **Conferência do RH** das cartas em `docs/exemplos/`. O texto, o logo, a fonte (Barlow), as cores e as posições seguem os PDFs oficiais. Diferenças intencionais: "R$" não se separa do valor na quebra de linha, e "[data]" na promoção usa a data completa por extenso ("1 de fevereiro de 2027"). A saudação usa o **nome completo** do colaborador como gravado na aprovação; se o RH preferir só o primeiro nome, é preciso definir a regra.
 2. **Nomes lógicos do esquema existente** (movimentação, colaborador, cargo, cenário, valores de status e tipo, escala do percentual) para preencher a variável de ambiente.
 3. **Chave de assinatura (.snk)** da organização para compilar o assembly.
 4. **Coluna Documento** em `iasp_resumoorcamentario.html`: o arquivo não estava disponível. A integração prevista usa `criarApi(...).situacoes(ids)` para mostrar "Imprimir carta" ou "Pendente" e abre `iasp_cartamovimento.html?id=<movimentação>`.

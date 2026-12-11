@@ -12,7 +12,7 @@ const { chromium } = require('playwright');
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SAIDA = process.env.SAIDA_E2E || join(RAIZ, 'testes', 'saida');
 const ID = '951103b7-d875-24ea-8d37-fa7724013bba';
-const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
 
 let servidor, navegador, base;
 
@@ -86,8 +86,11 @@ test('emissão confirmada imprime carta A4 em uma página', async () => {
   await pagina.waitForFunction(() => window.__impressoes === 1);
   assert.ok(await pagina.evaluate(() => document.body.classList.contains('emissao-confirmada')));
   assert.equal(chamadas.filter((c) => c.nome === 'iasp_EmitirCarta').length, 1);
-  assert.match(await pagina.textContent('.carta-local'), /15 de janeiro de 2027/);
-  assert.match(await pagina.textContent('.carta-corpo'), /Coordenadora de Programas/);
+  assert.equal(await pagina.textContent('.carta-data'), 'São Paulo, 15 de janeiro de 2027.');
+  assert.match(await pagina.textContent('.carta-corpo'), /você assumirá o cargo de Coordenadora de Programas/);
+  assert.equal(await pagina.textContent('.carta-titulo'), 'Uma nova etapa na sua trajetória');
+  assert.ok(await pagina.evaluate(() => document.querySelector('.carta-logo').naturalWidth > 0), 'logo carregado');
+  assert.ok(await pagina.evaluate(() => document.fonts.check('700 12pt "Barlow IAS"')), 'fonte Barlow carregada');
   assert.equal(await pagina.locator('.carta-assinatura').count(), 2);
 
   await pagina.screenshot({ path: join(SAIDA, 'previa-tela.png'), fullPage: true });
@@ -105,6 +108,43 @@ test('emissão confirmada imprime carta A4 em uma página', async () => {
   const paginas = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
   assert.equal(paginas, 1);
   await pagina.close();
+});
+
+test('layout confere com o PDF oficial (posições em pt, tolerância 1,5 pt)', async () => {
+  // Posições medidas em docs/modelos-oficiais/*.pdf (topo da caixa de texto, em pt).
+  const esperado = {
+    merito: { '.carta-logo': 48.0, '.carta-titulo': 176.8, '.carta-saudacao': 228.7, '.carta-destaque': 474.5, '.carta-assinatura': 581.5 },
+    promocao: { '.carta-logo': 48.0, '.carta-titulo': 176.9, '.carta-saudacao': 227.2, '.carta-destaque': 479.0, '.carta-assinatura': 599.5 },
+  };
+  const marcadores = (tipo) => ({ tipo, modeloVersao: `${tipo}-2027.1`, colaboradorNome: '[nome]', percentual: '[XX%]',
+    vigenciaCompetencia: '[mês/ano]', salarioNovo: 'R$ [valor]', salarioNovoExtenso: '[valor por extenso]', vigenciaExtenso: '[data]',
+    cargoNovo: '[novo cargo]', cargoAnterior: '[cargo]', vigencia: '', salarioAnterior: 'x', aprovacaoExtenso: 'x' });
+  for (const tipo of ['merito', 'promocao']) {
+    const pagina = await navegador.newPage();
+    await pagina.route('**/api/data/v9.2/**', (rota) => rota.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({ Resultado: JSON.stringify({ codigo: 'Ok', dados: marcadores(tipo) }) }),
+    }));
+    await pagina.goto(`${base}/iasp_cartamovimento.html?id=${ID}`);
+    await pagina.waitForSelector('.carta-pagina');
+    await pagina.fill('#liderancaNome', '[Nome da liderança]');
+    await pagina.evaluate(() => document.fonts.ready);
+    await pagina.emulateMedia({ media: 'print' });
+    await pagina.evaluate(() => document.body.classList.add('emissao-confirmada'));
+    const pos = await pagina.evaluate((seletores) => {
+      const topo = document.querySelector('.carta-pagina').getBoundingClientRect().top;
+      // Texto: caixa da linha (como o PDF mede); logo e assinatura: o próprio elemento.
+      const topoDe = (el) => {
+        if (el.tagName === 'IMG' || el.classList.contains('carta-assinatura')) return el.getBoundingClientRect().top;
+        const r = document.createRange(); r.selectNodeContents(el); return r.getClientRects()[0].top;
+      };
+      return Object.fromEntries(seletores.map((s) => [s, (topoDe(document.querySelector(s)) - topo) * 0.75]));
+    }, Object.keys(esperado[tipo]));
+    for (const [s, v] of Object.entries(esperado[tipo])) {
+      assert.ok(Math.abs(pos[s] - v) <= 1.5, `${tipo} ${s}: ${pos[s].toFixed(1)} pt, esperado ${v} pt`);
+    }
+    await pagina.close();
+  }
 });
 
 test('cancelamento durante a prévia: recusa exibida e nada impresso', async () => {

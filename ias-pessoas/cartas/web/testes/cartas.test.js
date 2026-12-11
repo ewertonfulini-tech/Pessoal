@@ -12,7 +12,18 @@ const dados = (extra = {}) => ({
 
 test('parágrafo substitui campos e mantém texto', () => {
   const s = montarParagrafo('De {a} para {b}.', { a: 'X', b: '<b>Y</b>' });
-  assert.deepEqual(s, [{ texto: 'De ' }, { campo: 'a', valor: 'X' }, { texto: ' para ' }, { campo: 'b', valor: '<b>Y</b>' }, { texto: '.' }]);
+  assert.deepEqual(s, [
+    { texto: 'De ', negrito: false }, { campo: 'a', valor: 'X', negrito: false }, { texto: ' para ', negrito: false },
+    { campo: 'b', valor: '<b>Y</b>', negrito: false }, { texto: '.', negrito: false },
+  ]);
+});
+
+test('** marca negrito, inclusive abrangendo campos', () => {
+  const s = montarParagrafo('passo: **a partir de {d}, cargo {c}.** fim', { d: '1 de fevereiro de 2027', c: 'Coordenadora' });
+  assert.deepEqual(s.map((x) => [x.texto ?? x.valor, x.negrito]), [
+    ['passo: ', false], ['a partir de ', true], ['1 de fevereiro de 2027', true], [', cargo ', true], ['Coordenadora', true], ['.', true], [' fim', false],
+  ]);
+  assert.throws(() => montarParagrafo('**aberto', {}), (e) => e.codigo === 'ModeloInvalido');
 });
 
 test('campo ausente ou vazio impede a carta', () => {
@@ -33,10 +44,31 @@ test('modelo de promoção não serve para mérito', () => {
   assert.throws(() => montarCarta(dados({ modeloVersao: 'promocao-2027.1', cargoAnterior: 'A', cargoNovo: 'B' })), (e) => e.codigo === 'ModeloIncompativel');
 });
 
-test('mérito usa modelo de mérito', () => {
-  const c = montarCarta(dados());
+const textoDe = (segs) => segs.map((x) => x.texto ?? x.valor).join('');
+const comEmissao = (extra) => dados({ liderancaNome: 'L', liderancaCargo: 'C', genteCulturaNome: 'G', dataEmissaoExtenso: '15 de janeiro de 2027', ...extra });
+
+test('mérito usa o texto oficial do modelo de mérito', () => {
+  const c = montarCarta(comEmissao());
   assert.equal(c.modelo.tipo, 'merito');
-  assert.equal(c.modelo.provisorio, true);
+  assert.equal(c.modelo.provisorio, false);
+  assert.equal(textoDe(c.data), 'São Paulo, 15 de janeiro de 2027.');
+  const t = c.blocos.map((b) => textoDe(b.segmentos));
+  assert.equal(t[0], 'Reconhecimento por mérito');
+  assert.equal(t[1], 'Olá, PESSOA FICTICIA 001!');
+  assert.equal(t[3], 'Sua dedicação, a qualidade das suas entregas e o compromisso com nossos valores fazem a diferença. Em reconhecimento à sua contribuição, você receberá um aumento salarial por mérito de 20%, a partir de 02/2027. Seu salário mensal bruto passará a ser de R$ 12.000,00 (doze mil reais).');
+  assert.equal(t[5], 'Parabéns por essa conquista!');
+  assert.deepEqual(c.blocos[3].segmentos.filter((x) => x.negrito).map((x) => x.valor), ['20%', '02/2027', 'R$ 12.000,00']);
+  assert.deepEqual(c.assinaturas.map((a) => [textoDe(a.nome), textoDe(a.cargo)]), [['L', 'C'], ['G', 'Gente e Cultura']]);
+});
+
+test('promoção usa o texto oficial, data completa e novo cargo', () => {
+  const c = montarCarta(comEmissao({ tipo: 'promocao', modeloVersao: 'promocao-2027.1', cargoAnterior: 'Analista', cargoNovo: 'Coordenadora' }));
+  const t = c.blocos.map((b) => textoDe(b.segmentos));
+  assert.equal(t[0], 'Uma nova etapa na sua trajetória');
+  assert.equal(t[3], 'Sua contribuição, a qualidade das suas entregas e o compromisso com nossos valores nos dão confiança para este próximo passo: a partir de 1 de fevereiro de 2027, você assumirá o cargo de Coordenadora.');
+  assert.equal(t[5], 'Com a promoção, seu salário terá um aumento de 20%, passando a R$ 12.000,00 brutos mensais (doze mil reais), a partir da mesma data.');
+  assert.equal(t[7], 'Conte com sua liderança e com Gente e Cultura para apoiar seu desenvolvimento nesta nova etapa.');
+  assert.ok(c.modelo.origem.includes('13284b5c'));
 });
 
 test('validarGuid recusa injeção de filtro', () => {
@@ -104,6 +136,13 @@ test('mudar signatários gera nova chave; repetir igual (com espaços) mantém',
   await f.emitir(ID, { ...sinal, liderancaNome: '  L ' });
   await f.emitir(ID, { ...sinal, liderancaNome: 'Outra' });
   assert.deepEqual(api.chamadas.map((c) => c.chave), ['k1', 'k1', 'k2']);
+});
+
+test('abrir valida dados da aprovação sem exigir os da emissão', async () => {
+  const f = criarFluxo({ api: apiFalsa({ obter: { codigo: 'Ok', dados: dados() } }) });
+  assert.equal((await f.abrir(ID)).colaboradorNome, 'PESSOA FICTICIA 001');
+  const g = criarFluxo({ api: apiFalsa({ obter: { codigo: 'Ok', dados: dados({ salarioNovoExtenso: '' }) } }) });
+  await assert.rejects(g.abrir(ID), (e) => e.codigo === 'CampoAusente');
 });
 
 test('abrir propaga pendência com lacunas', async () => {

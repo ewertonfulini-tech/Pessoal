@@ -21,22 +21,39 @@ body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; color: var(--texto
 .somente-leitura { font-size: .8rem; color: #555; margin-top: 6px; }
 .previa { display: flex; justify-content: center; }
 
-/* Página A4: 210 × 297 mm. */
+/* Fonte institucional (Barlow) em iasp_cartas_fontes.css, carregada pela página. */
+
+/* Página A4 (595,3 × 841,9 pt). Medidas em pt, conferidas com docs/modelos-oficiais/*.pdf. */
 .carta-pagina {
-  position: relative; width: 210mm; min-height: 297mm; padding: 20mm 22mm 25mm; background: #fff;
-  box-shadow: 0 2px 10px rgba(0,0,0,.15); font-family: Georgia, "Times New Roman", serif; font-size: 11.5pt; line-height: 1.5;
+  --cor-texto: #333333; --cor-marca: #003d78;
+  position: relative; width: 210mm; min-height: 297mm; padding: 48pt 56.5pt 48pt 57.75pt; background: #fff;
+  box-shadow: 0 2px 10px rgba(0,0,0,.15); color: var(--cor-texto);
+  font-family: "Barlow IAS", Barlow, Arial, sans-serif; font-size: 12pt; line-height: 18pt; letter-spacing: 0.04pt;
   display: flex; flex-direction: column;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
 }
-.carta-cabecalho { min-height: 25mm; margin-bottom: 8mm; }
-.carta-cabecalho img { max-height: 25mm; max-width: 100%; }
-.carta-local { text-align: right; margin: 0 0 10mm; }
-.carta-corpo p { margin: 0 0 4mm; text-align: justify; overflow-wrap: anywhere; hyphens: auto; }
-.carta-campo { font-weight: 600; hyphens: manual; }
-.carta-assinaturas { display: flex; gap: 12mm; margin-top: auto; padding-top: 18mm; break-inside: avoid; page-break-inside: avoid; }
-.carta-assinatura { flex: 1 1 0; min-width: 0; text-align: center; }
-.carta-linha { border-top: 1px solid #000; margin-bottom: 2mm; }
-.carta-assinatura-nome { font-weight: 600; overflow-wrap: anywhere; }
-.carta-assinatura-cargo { font-size: 10pt; overflow-wrap: anywhere; }
+.carta-cabecalho { margin: 0; }
+.carta-logo { display: block; width: 117.7pt; height: 46pt; }
+.carta-data { margin: 24pt 0 0; text-align: right; font-size: 10.5pt; line-height: 15.75pt; }
+.carta-corpo { margin-top: 43.2pt; }
+.carta-corpo p, .carta-corpo h1 { margin: 0; overflow-wrap: anywhere; }
+.carta-titulo { font-size: 19.5pt; line-height: 23.4pt; font-weight: 700; color: var(--cor-marca); }
+.carta-promocao .carta-titulo { font-size: 18.75pt; line-height: 22.5pt; }
+.carta-saudacao { font-weight: 700; margin-top: 27.2pt !important; }
+.carta-promocao .carta-saudacao { margin-top: 26.45pt !important; }
+.carta-paragrafo { margin-top: 21pt !important; }
+.carta-saudacao + .carta-paragrafo { margin-top: 21pt !important; }
+.carta-merito .carta-paragrafo + .carta-paragrafo { margin-top: 19.5pt !important; }
+.carta-promocao .carta-paragrafo + .carta-paragrafo { margin-top: 15pt !important; }
+.carta-destaque { font-size: 13.5pt; line-height: 20.25pt; font-weight: 700; color: var(--cor-marca); margin-top: 23.3pt !important; }
+.carta-promocao .carta-destaque { margin-top: 23.5pt !important; }
+.carta-destaque + .carta-paragrafo { margin-top: 15.2pt !important; }
+.carta-corpo strong { font-weight: 700; }
+.carta-assinaturas { display: grid; grid-template-columns: 213.75pt 213.75pt; margin-right: 1.25pt; column-gap: 48.65pt; margin-top: 89.1pt; break-inside: avoid; page-break-inside: avoid; }
+.carta-promocao .carta-assinaturas { margin-top: 50.5pt; }
+.carta-assinatura { min-width: 0; border-top: 0.7pt solid var(--cor-texto); padding-top: 0; }
+.carta-assinatura-nome { font-weight: 700; overflow-wrap: anywhere; margin-top: -2.6pt; }
+.carta-assinatura-cargo { overflow-wrap: anywhere; margin-top: 0.8pt; }
 .carta-marca {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none;
   font: 700 26pt Arial, sans-serif; color: rgba(164, 22, 26, .18); transform: rotate(-30deg); text-align: center;
@@ -52,5 +69,4 @@ body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; color: var(--texto
   .carta-pagina { box-shadow: none; width: 210mm; height: 297mm; min-height: 0; overflow: hidden; }
   body:not(.emissao-confirmada) .carta-pagina { display: none !important; }
   body:not(.emissao-confirmada) .so-impressao { display: block; padding: 20mm; font: 14pt Arial, sans-serif; }
-  .carta-marca { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

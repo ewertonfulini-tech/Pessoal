@@ -116,25 +116,30 @@ export function obterModelo(versao, modelos = MODELOS) {
 }
 
 /**
- * Converte um parágrafo do modelo em segmentos [{texto}|{campo, valor}].
- * Campo ausente ou vazio é erro: nunca se imprime carta com lacuna.
+ * Converte um texto do modelo em segmentos [{texto, negrito}|{campo, valor, negrito}].
+ * "**" alterna negrito. Campo ausente ou vazio é erro: nunca se imprime carta com lacuna.
  */
 export function montarParagrafo(modelo, dados) {
+  if ((modelo.match(/\*\*/g) || []).length % 2 !== 0) {
+    throw new ErroCarta('ModeloInvalido', 'Marcação de negrito sem fechamento no modelo.');
+  }
   const segmentos = [];
-  const re = /\{([a-zA-Z]+)\}/g;
+  const re = /\*\*|\{([a-zA-Z]+)\}/g;
+  let negrito = false;
   let ultimo = 0;
   let m;
   while ((m = re.exec(modelo)) !== null) {
-    if (m.index > ultimo) segmentos.push({ texto: modelo.slice(ultimo, m.index) });
+    if (m.index > ultimo) segmentos.push({ texto: modelo.slice(ultimo, m.index), negrito });
+    ultimo = re.lastIndex;
+    if (m[0] === '**') { negrito = !negrito; continue; }
     const campo = m[1];
     const valor = dados[campo];
     if (valor === undefined || valor === null || String(valor).trim() === '') {
       throw new ErroCarta('CampoAusente', `Campo "${campo}" sem valor.`, [campo]);
     }
-    segmentos.push({ campo, valor: String(valor) });
-    ultimo = re.lastIndex;
+    segmentos.push({ campo, valor: String(valor), negrito });
   }
-  if (ultimo < modelo.length) segmentos.push({ texto: modelo.slice(ultimo) });
+  if (ultimo < modelo.length) segmentos.push({ texto: modelo.slice(ultimo), negrito });
   return segmentos;
 }
 
@@ -145,71 +150,68 @@ export function montarCarta(dados, modelos = MODELOS) {
   }
   return {
     modelo,
-    paragrafos: modelo.paragrafos.map((p) => montarParagrafo(p, dados)),
+    data: montarParagrafo(modelo.cabecalhoData, dados),
+    blocos: modelo.blocos.map((b) => ({ tipo: b.tipo, segmentos: montarParagrafo(b.texto, dados) })),
+    assinaturas: modelo.assinaturas.map((a) => ({
+      nome: montarParagrafo(a.nome, dados),
+      cargo: montarParagrafo(a.cargo, dados),
+    })),
   };
 }
 
+function preencher(documento, elemento, segmentos) {
+  for (const s of segmentos) {
+    // "R$" não se separa do número na quebra de linha.
+    const texto = s.texto !== undefined ? s.texto : s.valor.replace(/R\$ /g, 'R$\u00A0');
+    let no;
+    if (s.negrito) { no = documento.createElement('strong'); no.textContent = texto; }
+    else if (s.campo) { no = documento.createElement('span'); no.textContent = texto; }
+    else no = documento.createTextNode(texto);
+    if (s.campo) {
+      no.classList.add('carta-campo');
+      no.dataset.campo = s.campo;
+    }
+    elemento.append(no);
+  }
+  return elemento;
+}
+
+const ELEMENTO_DO_BLOCO = { titulo: 'h1', saudacao: 'p', paragrafo: 'p', destaque: 'p' };
+
 /** Renderiza no DOM usando apenas textContent (sem innerHTML com dados). */
-export function renderizarCarta(documento, destino, carta, dados) {
+export function renderizarCarta(documento, destino, carta) {
   destino.replaceChildren();
-  const pagina = documento.createElement('article');
-  pagina.className = 'carta-pagina' + (carta.modelo.provisorio ? ' carta-provisoria' : '');
+  const el = (tag, classe) => { const e = documento.createElement(tag); if (classe) e.className = classe; return e; };
+  const pagina = el('article', `carta-pagina carta-${carta.modelo.layout}` + (carta.modelo.provisorio ? ' carta-provisoria' : ''));
   if (carta.modelo.provisorio) {
-    const marca = documento.createElement('div');
-    marca.className = 'carta-marca';
+    const marca = el('div', 'carta-marca');
     marca.textContent = 'MODELO PROVISÓRIO — SEM VALIDADE';
     pagina.append(marca);
   }
-  const cab = documento.createElement('header');
-  cab.className = 'carta-cabecalho';
-  if (carta.modelo.timbre) {
-    const img = documento.createElement('img');
-    img.src = '/WebResources/' + carta.modelo.timbre;
+
+  const cab = el('header', 'carta-cabecalho');
+  if (carta.modelo.logo) {
+    const img = el('img', 'carta-logo');
+    img.src = carta.modelo.logo; // web resource no mesmo caminho da página
     img.alt = 'Instituto Ayrton Senna';
     cab.append(img);
   }
+  cab.append(preencher(documento, el('p', 'carta-data'), carta.data));
   pagina.append(cab);
 
-  const local = documento.createElement('p');
-  local.className = 'carta-local';
-  local.textContent = `${carta.modelo.local}, ${dados.dataEmissaoExtenso ?? '[data de emissão]'}.`;
-  pagina.append(local);
-
-  const corpo = documento.createElement('section');
-  corpo.className = 'carta-corpo';
-  for (const segs of carta.paragrafos) {
-    const p = documento.createElement('p');
-    for (const s of segs) {
-      if (s.texto !== undefined) p.append(documento.createTextNode(s.texto));
-      else {
-        const span = documento.createElement('span');
-        span.className = 'carta-campo';
-        span.dataset.campo = s.campo;
-        span.textContent = s.valor;
-        p.append(span);
-      }
-    }
-    corpo.append(p);
+  const corpo = el('section', 'carta-corpo');
+  for (const b of carta.blocos) {
+    corpo.append(preencher(documento, el(ELEMENTO_DO_BLOCO[b.tipo] || 'p', `carta-${b.tipo}`), b.segmentos));
   }
   pagina.append(corpo);
 
-  const ass = documento.createElement('footer');
-  ass.className = 'carta-assinaturas';
-  for (const [nome, cargo] of [
-    [dados.liderancaNome, dados.liderancaCargo],
-    [dados.genteCulturaNome, 'Gente e Cultura'],
-  ]) {
-    const bloco = documento.createElement('div');
-    bloco.className = 'carta-assinatura';
-    const linha = documento.createElement('div');
-    linha.className = 'carta-linha';
-    const n = documento.createElement('div');
-    n.className = 'carta-assinatura-nome';
-    n.textContent = nome || '[nome]';
-    const c = documento.createElement('div');
-    c.className = 'carta-assinatura-cargo';
-    c.textContent = cargo || '[cargo]';
-    bloco.append(linha, n, c);
+  const ass = el('footer', 'carta-assinaturas');
+  for (const a of carta.assinaturas) {
+    const bloco = el('div', 'carta-assinatura');
+    bloco.append(
+      preencher(documento, el('div', 'carta-assinatura-nome'), a.nome),
+      preencher(documento, el('div', 'carta-assinatura-cargo'), a.cargo),
+    );
     ass.append(bloco);
   }
   pagina.append(ass);
@@ -244,7 +246,9 @@ export function criarFluxo({ api, gerarChave = () => globalThis.crypto.randomUUI
       chave = null; assinaturaDaChave = null;
       const r = await api.obterDados(movimentacaoId);
       if (r.codigo !== 'Ok') throw new ErroCarta(r.codigo, r.mensagem, r.lacunas);
-      montarCarta(r.dados); // valida modelo e campos antes de exibir
+      // Valida modelo e campos da aprovação antes de exibir; os de emissão vêm do formulário.
+      const provisorios = Object.fromEntries(CAMPOS_EMISSAO.map((c) => [c, '-']));
+      montarCarta({ ...provisorios, ...r.dados });
       return r.dados;
     },
 

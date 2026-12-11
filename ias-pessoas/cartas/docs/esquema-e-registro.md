@@ -82,7 +82,20 @@ Assembly: `IasPessoas.Cartas` (net462, isolamento sandbox, assinado com a chave 
 
 Ordem de execução da etapa de movimentação: **depois** das etapas da MeritGovernance no mesmo estágio, para capturar o estado final da aprovação.
 
-## 7. Itens que só o DEV confirma
+## 7. Web resources
+
+Todos no mesmo nível, para que os caminhos relativos funcionem:
+
+| Nome | Tipo |
+| --- | --- |
+| `iasp_cartamovimento.html` | Página (HTML) |
+| `iasp_cartamovimento.js`, `iasp_cartas.js`, `iasp_cartas_modelos.js` | Script (JScript) |
+| `iasp_cartamovimento.css`, `iasp_cartas_fontes.css` | Folha de estilos (CSS); a segunda tem a fonte Barlow embutida (o Dataverse não aceita arquivos de fonte) |
+| `iasp_cartas_logo_ias.png` | Formato PNG |
+
+A fonte Barlow é distribuída sob a SIL Open Font License 1.1 (`web/iasp_cartas_barlow_OFL.txt`), que permite incluí-la na solução. Os arquivos de origem estão em `web/fontes/`; após trocá-los, regenerar com `node fontes/gerar-css.mjs`.
+
+## 8. Itens que só o DEV confirma
 
 - Que todos os caminhos de aprovação passam por Update/Create da movimentação (T12).
 - Que as variáveis compartilhadas definidas na etapa pai chegam à etapa de pré-validação filha (`ParentContext.SharedVariables`). Se não chegarem, a criação do instantâneo é recusada e a aprovação falha de forma visível no primeiro teste.
