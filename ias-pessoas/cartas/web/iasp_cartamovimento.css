@@ -1,0 +1,56 @@
+/* Prévia e impressão das cartas. A impressão só mostra a carta depois que o servidor
+   confirmou a emissão (classe .emissao-confirmada no body). */
+:root { --texto: #1a1a1a; --borda: #c9c9c9; --destaque: #0b4f8a; --erro: #a4161a; --fundo: #f3f4f6; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; color: var(--texto); background: var(--fundo); }
+.tela { display: grid; grid-template-columns: minmax(280px, 360px) 1fr; gap: 24px; padding: 24px; max-width: 1280px; margin: 0 auto; }
+.painel { background: #fff; border: 1px solid var(--borda); border-radius: 8px; padding: 16px; align-self: start; }
+.painel h1 { font-size: 1.1rem; margin: 0 0 12px; }
+.painel h2 { font-size: .95rem; margin: 16px 0 8px; }
+.painel dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: .9rem; }
+.painel dt { color: #555; }
+.painel dd { margin: 0; overflow-wrap: anywhere; }
+.painel label { display: block; font-size: .85rem; margin: 10px 0 4px; }
+.painel input { width: 100%; padding: 8px; border: 1px solid var(--borda); border-radius: 4px; font: inherit; }
+.painel button { margin-top: 16px; width: 100%; padding: 10px; border: 0; border-radius: 4px; background: var(--destaque); color: #fff; font: inherit; cursor: pointer; }
+.painel button:disabled { background: #8a9bb0; cursor: progress; }
+.aviso { margin-top: 12px; padding: 10px; border-radius: 4px; font-size: .9rem; }
+.aviso.erro { background: #fde8e8; color: var(--erro); }
+.aviso.ok { background: #e6f4ea; color: #1e5631; }
+.aviso ul { margin: 6px 0 0 18px; padding: 0; }
+.somente-leitura { font-size: .8rem; color: #555; margin-top: 6px; }
+.previa { display: flex; justify-content: center; }
+
+/* Página A4: 210 × 297 mm. */
+.carta-pagina {
+  position: relative; width: 210mm; min-height: 297mm; padding: 20mm 22mm 25mm; background: #fff;
+  box-shadow: 0 2px 10px rgba(0,0,0,.15); font-family: Georgia, "Times New Roman", serif; font-size: 11.5pt; line-height: 1.5;
+  display: flex; flex-direction: column;
+}
+.carta-cabecalho { min-height: 25mm; margin-bottom: 8mm; }
+.carta-cabecalho img { max-height: 25mm; max-width: 100%; }
+.carta-local { text-align: right; margin: 0 0 10mm; }
+.carta-corpo p { margin: 0 0 4mm; text-align: justify; overflow-wrap: anywhere; hyphens: auto; }
+.carta-campo { font-weight: 600; hyphens: manual; }
+.carta-assinaturas { display: flex; gap: 12mm; margin-top: auto; padding-top: 18mm; break-inside: avoid; page-break-inside: avoid; }
+.carta-assinatura { flex: 1 1 0; min-width: 0; text-align: center; }
+.carta-linha { border-top: 1px solid #000; margin-bottom: 2mm; }
+.carta-assinatura-nome { font-weight: 600; overflow-wrap: anywhere; }
+.carta-assinatura-cargo { font-size: 10pt; overflow-wrap: anywhere; }
+.carta-marca {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none;
+  font: 700 26pt Arial, sans-serif; color: rgba(164, 22, 26, .18); transform: rotate(-30deg); text-align: center;
+}
+.so-impressao { display: none; }
+
+@page { size: A4; margin: 0; }
+@media print {
+  body { background: #fff; }
+  .painel, .nao-imprimir { display: none !important; }
+  .tela { display: block; padding: 0; max-width: none; }
+  .previa { display: block; }
+  .carta-pagina { box-shadow: none; width: 210mm; height: 297mm; min-height: 0; overflow: hidden; }
+  body:not(.emissao-confirmada) .carta-pagina { display: none !important; }
+  body:not(.emissao-confirmada) .so-impressao { display: block; padding: 20mm; font: 14pt Arial, sans-serif; }
+  .carta-marca { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

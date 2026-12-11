@@ -1,0 +1,7 @@
+{
+  "name": "iasp-cartas-web",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test testes/*.test.js",
+    "test:e2e": "node --test --test-concurrency=1 testes/*.e2e.js" }
+}

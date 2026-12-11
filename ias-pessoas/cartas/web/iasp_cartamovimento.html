@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Carta de mérito ou promoção</title>
+  <link rel="stylesheet" href="iasp_cartamovimento.css">
+</head>
+<body>
+  <main class="tela">
+    <aside class="painel" aria-live="polite">
+      <h1 id="titulo">Carta</h1>
+      <div id="carregando">Carregando dados da aprovação…</div>
+      <div id="conteudo" hidden>
+        <h2>Dados da aprovação</h2>
+        <dl id="resumo"></dl>
+        <p class="somente-leitura">Valores, vigência e cargos vêm da aprovação e não podem ser alterados aqui. Correções devem ser feitas no fluxo da movimentação.</p>
+        <h2>Assinaturas e emissão</h2>
+        <form id="formulario" novalidate>
+          <label for="liderancaNome">Nome da liderança que assina</label>
+          <input id="liderancaNome" name="liderancaNome" maxlength="200" required autocomplete="off">
+          <label for="liderancaCargo">Cargo da liderança</label>
+          <input id="liderancaCargo" name="liderancaCargo" maxlength="200" required autocomplete="off">
+          <label for="genteCulturaNome">Responsável de Gente e Cultura</label>
+          <input id="genteCulturaNome" name="genteCulturaNome" maxlength="200" required autocomplete="off">
+          <label for="dataEmissao">Data de emissão</label>
+          <input id="dataEmissao" name="dataEmissao" type="date" required>
+          <button id="emitir" type="submit">Registrar emissão e imprimir</button>
+        </form>
+      </div>
+      <div id="aviso" class="aviso" hidden></div>
+    </aside>
+    <section class="previa" id="previa" aria-label="Prévia da carta"></section>
+  </main>
+  <div class="so-impressao">Registre a emissão pelo botão "Registrar emissão e imprimir" antes de imprimir.</div>
+  <script type="module" src="iasp_cartamovimento.js"></script>
+</body>
+</html>
